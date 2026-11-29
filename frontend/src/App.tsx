@@ -118,12 +118,11 @@ function App() {
 
     const buildVersion =
         import.meta.env.VITE_BUILD_VERSION || 'unknown'
-    // SWA 配置時は build-frontend.ps1 が
-    // VITE_API_BASE_URL を注入する。
-    // ローカル実行時は Spring Boot の
-    // localhost:8080 を使用する。
+    // VITE_API_BASE_URL が指定された場合はその URL を使用する。
+    // 空文字の場合は same-origin の /api を使用し、
+    // 未定義の場合はローカル Spring Boot を使用する。
     const apiBaseUrl =
-        import.meta.env.VITE_API_BASE_URL ||
+        import.meta.env.VITE_API_BASE_URL ??
         'http://localhost:8080'
 
     const callApi = async () => {

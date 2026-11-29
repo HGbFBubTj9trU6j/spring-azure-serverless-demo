@@ -1,0 +1,17 @@
+# project setting file for Cloud Native Buildpacks
+[_]
+schema-version = "0.2"
+
+[project]
+id = "spring-azure-serverless-demo-frontend"
+name = "spring-azure-serverless-demo-frontend"
+
+[io.buildpacks]
+exclude = [
+    "node_modules",
+    "dist"
+]
+
+[[io.buildpacks.build.env]]
+name = "BP_NODE_RUN_SCRIPTS"
+value = "build"
