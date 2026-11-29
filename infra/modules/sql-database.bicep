@@ -81,7 +81,7 @@ resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
     collation: 'Japanese_CI_AS'
 
     useFreeLimit: true
-    freeLimitExhaustionBehavior: 'AutoPause'
+    freeLimitExhaustionBehavior: 'BillOverUsage'
 
     autoPauseDelay: autoPauseDelay
 
