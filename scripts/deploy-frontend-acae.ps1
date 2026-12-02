@@ -8,13 +8,9 @@ $ErrorActionPreference = "Stop"
 
 $config = Import-PowerShellDataFile ".\config\$Environment.psd1"
 
-$location = $config.Location
 $acrName = $config.AcrName
 $resourceGroup = $config.ResourceGroup
 $frontendContainerAppName = $config.FrontendContainerAppName
-$backendContainerAppName = $config.ContainerAppName
-$containerAppsEnvironmentName = $config.ContainerAppsEnvironmentName
-$identityName = $config.IdentityName
 $acrLoginServer = "$acrName.azurecr.io"
 
 if ($ImageTag) {
@@ -37,7 +33,6 @@ else {
 }
 
 $image = "$acrLoginServer/frontend:$tag"
-$containerImage = "frontend:$tag"
 
 Write-Host "========================================"
 Write-Host "Deploy Frontend to Container Apps Express"
@@ -81,65 +76,16 @@ else {
     Write-Host "Skipping ACR login and image push."
 }
 
-$environmentId = az containerapp env show `
-    --name $containerAppsEnvironmentName `
+Write-Host "Deploying Frontend image to Azure Container Apps..."
+
+az containerapp update `
+    --name $frontendContainerAppName `
     --resource-group $resourceGroup `
-    --query id `
-    --output tsv
+    --image $image `
+    --output none
 
 if ($LASTEXITCODE -ne 0) {
-    throw "Failed to resolve the Container Apps Environment."
-}
-
-$identityId = az identity show `
-    --name $identityName `
-    --resource-group $resourceGroup `
-    --query id `
-    --output tsv
-
-if ($LASTEXITCODE -ne 0) {
-    throw "Failed to resolve the managed identity."
-}
-
-$backendFqdn = az containerapp show `
- --name $backendContainerAppName `
- --resource-group $resourceGroup `
- --query properties.configuration.ingress.fqdn `
- --output tsv
-
-if ($LASTEXITCODE -ne 0) {
-    throw "Failed to resolve the Backend Container App FQDN."
-}
-
-$backendFqdn = $backendFqdn.Trim()
-
-if ([string]::IsNullOrWhiteSpace($backendFqdn)) {
-    throw "Backend Container App FQDN is empty."
-}
-
-$backendUrl = "https://$backendFqdn"
-
-Write-Host "Backend URL: $backendUrl"
-Write-Host ""
-
-
-Write-Host "Deploying Frontend Container App..."
-
-az deployment group create `
-    --name frontend-acae `
-    --resource-group $resourceGroup `
-    --template-file .\infra\modules\frontend-container-app.bicep `
-    --parameters `
-        location=$location `
-        containerAppName=$frontendContainerAppName `
-        containerAppsEnvironmentId=$environmentId `
-        containerRegistryLoginServer=$acrLoginServer `
-        containerImage=$containerImage `
-        identityId=$identityId `
-        backendUrl=$backendUrl
-
-if ($LASTEXITCODE -ne 0) {
-    throw "Frontend Container App deployment failed."
+    throw "Frontend Container App image update failed."
 }
 
 Write-Host ""
