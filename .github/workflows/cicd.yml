@@ -200,6 +200,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Show Docker environment
+        run: |
+          docker version
+          docker info
+
       - name: Install frontend dependencies
         run: npm ci
 
