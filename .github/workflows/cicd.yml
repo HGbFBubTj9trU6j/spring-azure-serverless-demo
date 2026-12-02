@@ -176,3 +176,60 @@ jobs:
           ./scripts/verify-frontend-deployment.ps1 `
             -ExpectedVersion "${{ github.sha }}" `
             -FrontendBaseUrl $frontendBaseUrl
+
+  frontend-acae:
+    name: Frontend ACAE
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend tests
+        run: npm test -- --run
+
+      - name: Set up pack CLI
+        uses: buildpacks/github-actions/setup-pack@v6.2.1
+
+      - name: Build frontend ACAE OCI image
+        shell: pwsh
+        working-directory: .
+        env:
+          VITE_ENTRA_TENANT_ID: ${{ secrets.VITE_ENTRA_TENANT_ID }}
+          VITE_ENTRA_CLIENT_ID: ${{ secrets.VITE_ENTRA_CLIENT_ID }}
+          VITE_API_SCOPE: ${{ secrets.VITE_API_SCOPE }}
+        run: |
+          ./scripts/build-frontend-acae.ps1 `
+            -BuildVersion "${{ github.sha }}"
+
+      - name: Azure login with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy frontend to Azure Container Apps
+        shell: pwsh
+        working-directory: .
+        run: |
+          ./scripts/deploy-frontend-acae.ps1 `
+            -ImageTag "${{ github.sha }}"

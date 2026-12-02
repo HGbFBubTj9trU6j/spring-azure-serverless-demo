@@ -66,9 +66,12 @@ Push-Location .\frontend
 
 try {
     & pack build $image `
-        --builder $frontendBuilderImage `
-        --env "VITE_API_BASE_URL=" `
-        --env "VITE_BUILD_VERSION=$buildVersionValue"
+    --builder $frontendBuilderImage `
+    --env "VITE_API_BASE_URL=" `
+    --env "VITE_BUILD_VERSION=$buildVersionValue" `
+    --env "VITE_ENTRA_TENANT_ID=$env:VITE_ENTRA_TENANT_ID" `
+    --env "VITE_ENTRA_CLIENT_ID=$env:VITE_ENTRA_CLIENT_ID" `
+    --env "VITE_API_SCOPE=$env:VITE_API_SCOPE"
 
     if ($LASTEXITCODE -ne 0) {
         throw "Frontend OCI image build failed."
