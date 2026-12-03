@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: Full Git commit SHA used as the ACR backend image tag
-        required: true
+        description: Full Git commit SHA to scan; leave empty to scan the latest backend and frontend images
+        required: false
         type: string
 
 permissions:
@@ -17,6 +17,13 @@ jobs:
     name: Container Security Scan
     runs-on: ubuntu-latest
 
+    strategy:
+      fail-fast: false
+      matrix:
+        image_repository:
+          - backend
+          - frontend
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -24,13 +31,13 @@ jobs:
       - name: Validate image tag
         shell: bash
         run: |
-          if [[ ! "${{ inputs.image_tag }}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "image_tag must be a full 40-character lowercase Git SHA."
+          if [[ -n "${{ inputs.image_tag }}" && ! "${{ inputs.image_tag }}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "image_tag must be empty or a full 40-character lowercase Git SHA."
             exit 1
           fi
 
       - name: Azure login with OIDC
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -46,23 +53,45 @@ jobs:
           "SECURITY_STORAGE_ACCOUNT=$($config.SecurityReportStorageAccountName)" >> $env:GITHUB_ENV
           "SECURITY_STORAGE_CONTAINER=$($config.SecurityReportContainerName)" >> $env:GITHUB_ENV
 
-      - name: Resolve backend image digest
+      - name: Resolve image
         shell: pwsh
         run: |
+          $repository = "${{ matrix.image_repository }}"
+          $requestedTag = "${{ inputs.image_tag }}"
+
+          if ([string]::IsNullOrWhiteSpace($requestedTag)) {
+            $tag = az acr repository show-tags `
+              --name $env:ACR_NAME `
+              --repository $repository `
+              --orderby time_desc `
+              --top 1 `
+              --output tsv
+
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tag)) {
+              throw "Failed to resolve the latest $repository image tag."
+            }
+          }
+          else {
+            $tag = $requestedTag
+          }
+
           $digest = az acr repository show `
             --name $env:ACR_NAME `
-            --image "backend:${{ inputs.image_tag }}" `
+            --image "${repository}:${tag}" `
             --query digest `
             --output tsv
 
           if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($digest)) {
-            throw "Failed to resolve the backend image digest."
+            throw "Failed to resolve the $repository image digest."
           }
 
+          "IMAGE_REPOSITORY=$repository" >> $env:GITHUB_ENV
+          "IMAGE_TAG=$tag" >> $env:GITHUB_ENV
           "IMAGE_DIGEST=$digest" >> $env:GITHUB_ENV
-          "IMAGE_REFERENCE=$($env:ACR_LOGIN_SERVER)/backend@$digest" >> $env:GITHUB_ENV
+          "IMAGE_REFERENCE=$($env:ACR_LOGIN_SERVER)/$repository@$digest" >> $env:GITHUB_ENV
 
-          Write-Host "Image tag:    ${{ inputs.image_tag }}"
+          Write-Host "Repository: $repository"
+          Write-Host "Image tag: $tag"
           Write-Host "Image digest: $digest"
 
       - name: Get ACR access token
@@ -138,9 +167,9 @@ jobs:
           $total      = $report.matches.Count
 
           @"
-          ## Container Security Scan
+          ## Container Security Scan: $env:IMAGE_REPOSITORY
 
-          **Image tag:** `${{ inputs.image_tag }}`
+          **Image tag:** `$env:IMAGE_TAG`
 
           **Image digest:** `$env:IMAGE_DIGEST`
 
@@ -162,8 +191,8 @@ jobs:
         run: |
           $metadata = [ordered]@{
             repository  = "${{ github.repository }}"
-            commitSha   = "${{ inputs.image_tag }}"
-            image       = "$($env:ACR_LOGIN_SERVER)/backend:${{ inputs.image_tag }}"
+            commitSha   = $env:IMAGE_TAG
+            image       = "$($env:ACR_LOGIN_SERVER)/$($env:IMAGE_REPOSITORY):$($env:IMAGE_TAG)"
             imageDigest = $env:IMAGE_DIGEST
             scannedAt   = (Get-Date).ToUniversalTime().ToString("o")
           }
@@ -177,7 +206,7 @@ jobs:
       - name: Upload reports to private Blob Storage
         shell: pwsh
         run: |
-          $prefix = "backend/${{ inputs.image_tag }}"
+          $prefix = "$($env:IMAGE_REPOSITORY)/$($env:IMAGE_TAG)"
 
           $reports = @(
             "sbom.syft.json",
@@ -202,5 +231,4 @@ jobs:
           }
 
           Write-Host "Security reports uploaded to:"
-          Write-Host "$($env:SECURITY_STORAGE_ACCOUNT)/$($env:SECURITY_STORAGE_CONTAINER)/$prefix"          
-          
+          Write-Host "$($env:SECURITY_STORAGE_ACCOUNT)/$($env:SECURITY_STORAGE_CONTAINER)/$prefix"

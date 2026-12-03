@@ -50,7 +50,7 @@ $image
 
 Build it first:
 
-.\scripts\build-frontend-acae.ps1 -Environment $Environment
+.\scripts\build-frontend.ps1 -Environment $Environment
 "@
 }
 
