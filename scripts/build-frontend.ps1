@@ -1,4 +1,3 @@
-# build-frontend.ps1
 param(
     [string]$Environment = "dev",
     [string]$BuildVersion
@@ -6,38 +5,37 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$config = Import-PowerShellDataFile ".\config\$Environment.psd1"
+$configPath = ".\config\$Environment.psd1"
 
-$resourceGroup = $config.ResourceGroup
-$containerApp = $config.ContainerAppName
-
-Copy-Item `
-  "scripts/staticwebapp.config.template.json" `
-  "frontend/public/staticwebapp.config.json" `
-  -Force
-
-$fqdn = az containerapp show `
-  --name $containerApp `
-  --resource-group $resourceGroup `
-  --query properties.configuration.ingress.fqdn `
-  -o tsv
-
-if ($LASTEXITCODE -ne 0) {
-    throw "Failed to resolve the backend Container App FQDN."
+if (-not (Test-Path $configPath)) {
+    throw "Configuration file was not found: $configPath"
 }
 
-if ([string]::IsNullOrWhiteSpace($fqdn)) {
-    throw "Backend Container App FQDN is empty."
-}
+$config = Import-PowerShellDataFile $configPath
 
-$env:VITE_API_BASE_URL = "https://$fqdn"
+$acrName = $config.AcrName
+$frontendBuilderImage = $config.FrontendBuilderImage
+$acrLoginServer = "$acrName.azurecr.io"
+
+if ([string]::IsNullOrWhiteSpace($frontendBuilderImage)) {
+    throw "FrontendBuilderImage is not configured in $configPath."
+}
 
 if ($BuildVersion) {
     $buildVersionValue = $BuildVersion
 }
 else {
     $commit = (git rev-parse --short HEAD).Trim()
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to determine the current Git commit."
+    }
+
     $dirty = git status --porcelain
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to determine the Git working tree status."
+    }
 
     if ($dirty) {
         $buildVersionValue = "$commit-dirty"
@@ -47,25 +45,46 @@ else {
     }
 }
 
-$env:VITE_BUILD_VERSION = $buildVersionValue
+$image = "$acrLoginServer/frontend:$buildVersionValue"
+$versionFile = ".\frontend\public\version.json"
+
+Write-Host "========================================"
+Write-Host "Build Frontend OCI Image"
+Write-Host "========================================"
+Write-Host "Image: $image"
+Write-Host "Builder: $frontendBuilderImage"
+Write-Host "Build version: $buildVersionValue"
+Write-Host ""
 
 @{
     version = $buildVersionValue
 } |
         ConvertTo-Json |
-        Set-Content `
-        "frontend/public/version.json" `
-        -Encoding utf8
+        Set-Content $versionFile -Encoding utf8
 
-Push-Location frontend
+Push-Location .\frontend
 
-npm run build
+try {
+    & pack build $image `
+    --builder $frontendBuilderImage `
+    --env "VITE_API_BASE_URL=" `
+    --env "VITE_BUILD_VERSION=$buildVersionValue" `
+    --env "VITE_ENTRA_TENANT_ID=$env:VITE_ENTRA_TENANT_ID" `
+    --env "VITE_ENTRA_CLIENT_ID=$env:VITE_ENTRA_CLIENT_ID" `
+    --env "VITE_API_SCOPE=$env:VITE_API_SCOPE"
 
-Pop-Location
+    if ($LASTEXITCODE -ne 0) {
+        throw "Frontend OCI image build failed."
+    }
+}
+finally {
+    Pop-Location
 
-Remove-Item `
-    "frontend/public/version.json" `
-    -ErrorAction SilentlyContinue
+    Remove-Item $versionFile -ErrorAction SilentlyContinue
+}
 
-Write-Host "API URL      : $env:VITE_API_BASE_URL"
-Write-Host "Build Version: $env:VITE_BUILD_VERSION"
+Write-Host ""
+Write-Host "Build completed."
+Write-Host "Image: $image"
+Write-Host "API access: same-origin /api via NGINX"
+Write-Host "Build version: $buildVersionValue"
