@@ -11,7 +11,7 @@ The current implementation uses:
 - Spring Security as the backend resource server.
 - The `access_as_user` delegated scope for API access.
 - The `Fortune.Admin` app role for administrative operations.
-- Azure Static Web Apps for static frontend hosting only.
+- Azure Container Apps and NGINX for frontend hosting.
 
 For the overall deployment sequence, see:
 
@@ -35,7 +35,7 @@ Authentication resources and application resources may exist in different Micros
 ```text
 Azure Subscription Tenant
   │
-  ├── Azure Static Web Apps
+  ├── Frontend Azure Container Apps
   ├── Azure Container Apps
   ├── Azure Container Registry
   ├── Azure SQL Database
@@ -61,7 +61,7 @@ The application authentication flow is:
 Browser
   │
   ▼
-Azure Static Web Apps
+Frontend Azure Container Apps
   │  serves the React application
   ▼
 React / MSAL
@@ -76,7 +76,7 @@ Spring Boot / Spring Security
 Protected Fortune API operations
 ```
 
-Azure Static Web Apps does not perform user authentication in this architecture. It hosts the compiled frontend and its static configuration.
+Frontend Azure Container Apps does not perform user authentication in this architecture. It hosts the compiled frontend and its static configuration.
 
 The React SPA is a public client. It must not use or store a confidential client credential.
 
@@ -90,7 +90,7 @@ The setup sequence is:
 Verify prerequisites
         │
         ▼
-Select the Azure subscription and obtain the Static Web Apps hostname
+Select the Azure subscription and obtain the Frontend Container Apps hostname
         │
         ▼
 Switch to the authentication tenant
@@ -127,7 +127,7 @@ The identity deployment is intentionally idempotent. The script reuses matching 
 
 Before configuring authentication, confirm that:
 
-- Azure Static Web Apps has been deployed.
+- Frontend Azure Container Apps has been deployed.
 - Its production hostname is available.
 - The user can access the Azure subscription tenant.
 - The user can manage applications, Service Principals, scopes, permissions, and app roles in the authentication tenant.
@@ -138,7 +138,7 @@ Before configuring authentication, confirm that:
 - The target users exist in, or have been invited to, the authentication tenant as required.
 - A tenant administrator can grant consent or assign app roles when the tenant policy requires it.
 
-The Azure infrastructure should normally be deployed before the identity script is run because the production Static Web Apps hostname is used as an SPA redirect URI.
+The Azure infrastructure should normally be deployed before the identity script is run because the production Frontend Container Apps hostname is used as an SPA redirect URI.
 
 ---
 
@@ -150,9 +150,9 @@ The setup uses the following values:
 Authentication Tenant ID
 Azure Subscription Tenant ID
 Azure Subscription ID
-Azure Static Web Apps name
-Azure Static Web Apps Resource Group
-Azure Static Web Apps production hostname
+Frontend Azure Container Apps name
+Frontend Azure Container Apps Resource Group
+Frontend Azure Container Apps production hostname
 Backend API App Registration name
 React SPA App Registration name
 ```
@@ -215,12 +215,12 @@ To store it as a Windows user environment variable:
 
 Open a new PowerShell session after setting a Windows user environment variable.
 
-### SWA_DEPLOYMENT_TOKEN
+### SWA_DEPLOYMENT_TOKEN (obsolete; do not configure)
 
 Frontend deployment requires:
 
 ```text
-SWA_DEPLOYMENT_TOKEN
+SWA_DEPLOYMENT_TOKEN (obsolete; do not configure)
 ```
 
 This is a deployment credential, not a user-authentication credential. Handle it as a secret and do not commit it.
@@ -259,7 +259,7 @@ Confirm that:
 
 ---
 
-## Step 2: Obtain the Azure Static Web Apps Hostname
+## Step 2: Obtain the Frontend Azure Container Apps Hostname
 
 Retrieve the production hostname:
 
@@ -275,25 +275,25 @@ Verify the result:
 
 ```powershell
 if (-not $swaHostname) {
-    throw "The Azure Static Web Apps hostname could not be determined."
+    throw "The Frontend Azure Container Apps hostname could not be determined."
 }
 
-Write-Host "Static Web Apps hostname: $swaHostname"
+Write-Host "Frontend Container Apps hostname: $swaHostname"
 ```
 
 The value must be a hostname without the URI scheme, for example:
 
 ```text
-<STATIC_WEB_APP_HOSTNAME>
+<FRONTEND_CONTAINER_APP_HOSTNAME>
 ```
 
 The corresponding production SPA redirect URI is:
 
 ```text
-https://<STATIC_WEB_APP_HOSTNAME>
+https://<FRONTEND_CONTAINER_APP_HOSTNAME>
 ```
 
-Use the actual Static Web Apps name and Resource Group from the selected environment when they differ from the development example.
+Use the actual Frontend Container Apps name and Resource Group from the selected environment when they differ from the development example.
 
 ---
 
@@ -327,7 +327,7 @@ Run the identity deployment script from the repository root:
 
 ```powershell
 .\scripts\41-deploy-identity.ps1 `
-  -StaticWebAppHostname $swaHostname
+  -FrontendHostname $swaHostname
 ```
 
 By default, the script manages:
@@ -346,7 +346,7 @@ The backend API registration contains:
 
 The React SPA registration contains:
 
-- The `https://<STATIC_WEB_APP_HOSTNAME>` production redirect URI.
+- The `https://<FRONTEND_CONTAINER_APP_HOSTNAME>` production redirect URI.
 - The `http://localhost:5173` local-development redirect URI.
 - Delegated permission to the API's `access_as_user` scope.
 
@@ -356,7 +356,7 @@ The script output includes the tenant ID, application IDs, object IDs, scope ID,
 
 If the repository script supports display-name parameters for another environment, use the parameter names defined by the script. Keep API and SPA registrations distinct and use unique names within the tenant.
 
-Do not create an additional registration for the Static Web Apps host. The current host is not an OAuth confidential client.
+Do not create an additional registration for the Frontend Container Apps host. The current host is not an OAuth confidential client.
 
 ---
 
@@ -433,7 +433,7 @@ az ad app show `
 The expected values are:
 
 ```text
-https://<STATIC_WEB_APP_HOSTNAME>
+https://<FRONTEND_CONTAINER_APP_HOSTNAME>
 http://localhost:5173
 ```
 
@@ -556,11 +556,11 @@ frontend/dist
 
 Do not commit the generated `dist` directory.
 
-The Static Web Apps configuration must remain consistent with the hosting-only role of Azure Static Web Apps. It must not introduce a second user-authentication flow in front of MSAL.
+The Frontend Container Apps configuration must remain consistent with the hosting-only role of Frontend Azure Container Apps. It must not introduce a second user-authentication flow in front of MSAL.
 
 ---
 
-## Step 11: Configure the Static Web Apps Deployment Token
+## Step 11: Configure the Frontend Container Apps Deployment Token
 
 Retrieve the deployment token while signed in to the Azure subscription tenant:
 
@@ -576,7 +576,7 @@ Store it as a Windows user environment variable:
 
 ```powershell
 [System.Environment]::SetEnvironmentVariable(
-    "SWA_DEPLOYMENT_TOKEN",
+    "SWA_DEPLOYMENT_TOKEN (obsolete; do not configure)",
     $token,
     "User"
 )
@@ -585,11 +585,11 @@ Store it as a Windows user environment variable:
 Open a new PowerShell session and verify that the variable is available without printing its value:
 
 ```powershell
-if ($env:SWA_DEPLOYMENT_TOKEN) {
-    Write-Host "SWA_DEPLOYMENT_TOKEN is configured."
+if ($env:SWA_DEPLOYMENT_TOKEN (obsolete; do not configure)) {
+    Write-Host "SWA_DEPLOYMENT_TOKEN (obsolete; do not configure) is configured."
 }
 else {
-    Write-Host "SWA_DEPLOYMENT_TOKEN is not configured."
+    Write-Host "SWA_DEPLOYMENT_TOKEN (obsolete; do not configure) is not configured."
 }
 ```
 
@@ -611,7 +611,7 @@ The script deploys:
 frontend/dist
 ```
 
-to the Azure Static Web Apps production environment.
+to the Frontend Azure Container Apps production environment.
 
 The deployment token authorizes deployment only. It is not used by MSAL and is not presented to the backend API.
 
@@ -619,7 +619,7 @@ The deployment token authorizes deployment only. It is not used by MSAL and is n
 
 ## Step 13: Verify the Production Environment
 
-List the Azure Static Web Apps environments:
+List the Frontend Azure Container Apps environments:
 
 ```powershell
 az staticwebapp environment list `
@@ -787,7 +787,7 @@ If the authentication tenant changes:
 
 Objects and consent do not automatically move between tenants.
 
-### Static Web Apps Hostname Changed
+### Frontend Container Apps Hostname Changed
 
 If the production hostname changes:
 
@@ -879,7 +879,7 @@ Spring Security Resource Server
   └── Fortune.Admin enforcement
 ```
 
-Azure Static Web Apps provides frontend hosting. It does not replace backend token validation.
+The frontend Azure Container App provides frontend hosting through NGINX. It does not replace backend token validation.
 
 Frontend route guards, disabled controls, and hidden buttons are user-experience features. They do not provide enforceable API authorization.
 
@@ -905,7 +905,7 @@ Verify:
 Expected production form:
 
 ```text
-https://<STATIC_WEB_APP_HOSTNAME>
+https://<FRONTEND_CONTAINER_APP_HOSTNAME>
 ```
 
 Expected local form:
@@ -1014,8 +1014,8 @@ Verify:
 - The frontend build succeeded.
 - `frontend/dist` contains the expected assets.
 - The deployment targeted the production environment.
-- `SWA_DEPLOYMENT_TOKEN` is current.
-- Static Web Apps routing serves the React entry point.
+- `SWA_DEPLOYMENT_TOKEN (obsolete; do not configure)` is current.
+- Frontend Container Apps routing serves the React entry point.
 
 For additional diagnostics, see:
 
@@ -1029,7 +1029,7 @@ docs/troubleshooting.md
 
 Never commit:
 
-- Azure Static Web Apps deployment tokens.
+- obsolete Frontend Azure Container Apps deployment tokens.
 - Access tokens.
 - Refresh tokens.
 - ID tokens.
@@ -1048,7 +1048,7 @@ Do not include token or identity values in:
 - Shared terminal transcripts.
 - Command history where avoidable.
 
-The React SPA is a public client and must use authorization code flow with PKCE. Do not add a confidential credential to frontend code, Vite variables, static assets, or Static Web Apps settings.
+The React SPA is a public client and must use authorization code flow with PKCE. Do not add a confidential credential to frontend code, Vite variables, static assets, or Frontend Container Apps settings.
 
 Store deployment and automation credentials only in approved locations, such as:
 

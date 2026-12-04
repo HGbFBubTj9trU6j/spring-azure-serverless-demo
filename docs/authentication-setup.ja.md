@@ -11,7 +11,7 @@
 - バックエンドのリソースサーバーとして Spring Security を使用します。
 - API アクセスには委任された `access_as_user` スコープを使用します。
 - 管理操作には `Fortune.Admin` アプリロールを使用します。
-- Azure Static Web Apps は静的フロントエンドのホスティングにのみ使用します。
+- Frontend HostingにはAzure Container AppsとNGINXを使用します。
 
 デプロイシーケンス全体については、以下を参照してください。
 
@@ -35,7 +35,7 @@ docs/architecture.md
 ```text
 Azure サブスクリプションテナント
   │
-  ├── Azure Static Web Apps
+  ├── Frontend Azure Container Apps
   ├── Azure Container Apps
   ├── Azure Container Registry
   ├── Azure SQL Database
@@ -61,7 +61,7 @@ Azure サブスクリプションテナント
 ブラウザー
   │
   ▼
-Azure Static Web Apps
+Frontend Azure Container Apps
   │  React アプリケーションを配信
   ▼
 React / MSAL
@@ -76,7 +76,7 @@ Spring Boot / Spring Security
 保護された Fortune API 操作
 ```
 
-このアーキテクチャでは、Azure Static Web Apps はユーザー認証を実行しません。コンパイル済みのフロントエンドとその静的構成をホストします。
+このアーキテクチャでは、Frontend Azure Container Apps はユーザー認証を実行しません。コンパイル済みのフロントエンドとその静的構成をホストします。
 
 React SPA はパブリッククライアントです。機密クライアント資格情報を使用または保存してはいけません。
 
@@ -90,7 +90,7 @@ React SPA はパブリッククライアントです。機密クライアント�
 前提条件を確認
         │
         ▼
-Azure サブスクリプションを選択し、Static Web Apps のホスト名を取得
+Azure サブスクリプションを選択し、Frontend Container Apps のホスト名を取得
         │
         ▼
 認証テナントへ切り替え
@@ -127,7 +127,7 @@ ID デプロイは、意図的にべき等になるよう設計されていま�
 
 認証を構成する前に、以下を確認してください。
 
-- Azure Static Web Apps がデプロイ済みであること。
+- Frontend Azure Container Apps がデプロイ済みであること。
 - その運用環境のホスト名が利用できること。
 - ユーザーが Azure サブスクリプションテナントへアクセスできること。
 - ユーザーが認証テナント内のアプリケーション、Service Principal、スコープ、アクセス許可、アプリロールを管理できること。
@@ -138,7 +138,7 @@ ID デプロイは、意図的にべき等になるよう設計されていま�
 - 必要に応じて、対象ユーザーが認証テナントに存在するか、招待されていること。
 - テナントポリシーで必要な場合に、テナント管理者が同意を付与したり、アプリロールを割り当てたりできること。
 
-運用環境の Static Web Apps ホスト名を SPA リダイレクト URI として使用するため、通常は ID スクリプトを実行する前に Azure インフラストラクチャをデプロイしておく必要があります。
+運用環境の Frontend Container Apps ホスト名を SPA リダイレクト URI として使用するため、通常は ID スクリプトを実行する前に Azure インフラストラクチャをデプロイしておく必要があります。
 
 ---
 
@@ -150,9 +150,9 @@ ID デプロイは、意図的にべき等になるよう設計されていま�
 認証テナント ID
 Azure サブスクリプションテナント ID
 Azure サブスクリプション ID
-Azure Static Web Apps 名
-Azure Static Web Apps のリソースグループ
-Azure Static Web Apps の運用環境ホスト名
+Frontend Azure Container Apps 名
+Frontend Azure Container Apps のリソースグループ
+Frontend Azure Container Apps の運用環境ホスト名
 バックエンド API の App Registration 名
 React SPA の App Registration 名
 ```
@@ -215,12 +215,12 @@ Windows のユーザー環境変数として保存するには、次を実行し
 
 Windows のユーザー環境変数を設定した後、新しい PowerShell セッションを開きます。
 
-### SWA_DEPLOYMENT_TOKEN
+### SWA_DEPLOYMENT_TOKEN（廃止済み。設定不要）
 
 フロントエンドのデプロイには以下が必要です。
 
 ```text
-SWA_DEPLOYMENT_TOKEN
+SWA_DEPLOYMENT_TOKEN（廃止済み。設定不要）
 ```
 
 これはデプロイ資格情報であり、ユーザー認証用の資格情報ではありません。シークレットとして取り扱い、コミットしないでください。
@@ -259,7 +259,7 @@ az account show `
 
 ---
 
-## Step 2: Azure Static Web Apps のホスト名を取得する
+## Step 2: Frontend Azure Container Apps のホスト名を取得する
 
 運用環境のホスト名を取得します。
 
@@ -275,25 +275,25 @@ $swaHostname = az staticwebapp show `
 
 ```powershell
 if (-not $swaHostname) {
-    throw "The Azure Static Web Apps hostname could not be determined."
+    throw "The Frontend Azure Container Apps hostname could not be determined."
 }
 
-Write-Host "Static Web Apps hostname: $swaHostname"
+Write-Host "Frontend Container Apps hostname: $swaHostname"
 ```
 
 値は URI スキームを含まないホスト名である必要があります。例:
 
 ```text
-<STATIC_WEB_APP_HOSTNAME>
+<FRONTEND_CONTAINER_APP_HOSTNAME>
 ```
 
 対応する運用環境の SPA リダイレクト URI は次のとおりです。
 
 ```text
-https://<STATIC_WEB_APP_HOSTNAME>
+https://<FRONTEND_CONTAINER_APP_HOSTNAME>
 ```
 
-開発環境の例と異なる場合は、選択した環境の実際の Static Web Apps 名とリソースグループを使用してください。
+開発環境の例と異なる場合は、選択した環境の実際の Frontend Container Apps 名とリソースグループを使用してください。
 
 ---
 
@@ -327,7 +327,7 @@ ID デプロイスクリプトを実行する前に、結果が認証テナン�
 
 ```powershell
 .\scripts\41-deploy-identity.ps1 `
-  -StaticWebAppHostname $swaHostname
+  -FrontendHostname $swaHostname
 ```
 
 既定では、スクリプトは以下を管理します。
@@ -346,7 +346,7 @@ spring-azure-serverless-demo-client
 
 React SPA の登録には以下が含まれます。
 
-- 運用環境のリダイレクト URI `https://<STATIC_WEB_APP_HOSTNAME>`。
+- 運用環境のリダイレクト URI `https://<FRONTEND_CONTAINER_APP_HOSTNAME>`。
 - ローカル開発用のリダイレクト URI `http://localhost:5173`。
 - API の `access_as_user` スコープに対する委任されたアクセス許可。
 
@@ -356,7 +356,7 @@ React SPA の登録には以下が含まれます。
 
 リポジトリのスクリプトが別の環境向けに表示名パラメーターをサポートしている場合は、スクリプトで定義されたパラメーター名を使用してください。API と SPA の登録を分離し、テナント内で一意の名前を使用してください。
 
-Static Web Apps ホスト用に追加の登録を作成しないでください。現在のホストは OAuth の機密クライアントではありません。
+Frontend Container Apps ホスト用に追加の登録を作成しないでください。現在のホストは OAuth の機密クライアントではありません。
 
 ---
 
@@ -433,7 +433,7 @@ az ad app show `
 想定される値は次のとおりです。
 
 ```text
-https://<STATIC_WEB_APP_HOSTNAME>
+https://<FRONTEND_CONTAINER_APP_HOSTNAME>
 http://localhost:5173
 ```
 
@@ -556,11 +556,11 @@ frontend/dist
 
 生成された `dist` ディレクトリをコミットしないでください。
 
-Static Web Apps の構成は、Azure Static Web Apps がホスティング専用であることと整合している必要があります。MSAL の前段に 2 つ目のユーザー認証フローを導入してはいけません。
+Frontend Container Apps の構成は、Frontend Azure Container Apps がホスティング専用であることと整合している必要があります。MSAL の前段に 2 つ目のユーザー認証フローを導入してはいけません。
 
 ---
 
-## Step 11: Static Web Apps のデプロイトークンを構成する
+## Step 11: Frontend Container Apps のデプロイトークンを構成する
 
 Azure サブスクリプションテナントにサインインした状態で、デプロイトークンを取得します。
 
@@ -576,7 +576,7 @@ Windows のユーザー環境変数として保存します。
 
 ```powershell
 [System.Environment]::SetEnvironmentVariable(
-    "SWA_DEPLOYMENT_TOKEN",
+    "SWA_DEPLOYMENT_TOKEN（廃止済み。設定不要）",
     $token,
     "User"
 )
@@ -585,11 +585,11 @@ Windows のユーザー環境変数として保存します。
 新しい PowerShell セッションを開き、値を表示せずに変数が利用可能であることを確認します。
 
 ```powershell
-if ($env:SWA_DEPLOYMENT_TOKEN) {
-    Write-Host "SWA_DEPLOYMENT_TOKEN is configured."
+if ($env:SWA_DEPLOYMENT_TOKEN（廃止済み。設定不要）) {
+    Write-Host "SWA_DEPLOYMENT_TOKEN（廃止済み。設定不要） is configured."
 }
 else {
-    Write-Host "SWA_DEPLOYMENT_TOKEN is not configured."
+    Write-Host "SWA_DEPLOYMENT_TOKEN（廃止済み。設定不要） is not configured."
 }
 ```
 
@@ -611,7 +611,7 @@ else {
 frontend/dist
 ```
 
-デプロイ先は Azure Static Web Apps の運用環境です。
+デプロイ先は Frontend Azure Container Apps の運用環境です。
 
 デプロイトークンはデプロイだけを認可します。MSAL では使用されず、バックエンド API に提示されることもありません。
 
@@ -619,7 +619,7 @@ frontend/dist
 
 ## Step 13: 運用環境を確認する
 
-Azure Static Web Apps の環境を一覧表示します。
+Frontend Azure Container Apps の環境を一覧表示します。
 
 ```powershell
 az staticwebapp environment list `
@@ -787,7 +787,7 @@ Azure 環境を再構築する場合:
 
 オブジェクトと同意は、テナント間で自動的に移動しません。
 
-### Static Web Apps のホスト名が変更された場合
+### Frontend Container Apps のホスト名が変更された場合
 
 運用環境のホスト名が変更された場合:
 
@@ -879,7 +879,7 @@ Spring Security リソースサーバー
   └── Fortune.Admin の適用
 ```
 
-Azure Static Web Apps はフロントエンドをホストします。バックエンドのトークン検証の代わりにはなりません。
+Frontend Azure Container Apps はフロントエンドをホストします。バックエンドのトークン検証の代わりにはなりません。
 
 フロントエンドのルートガード、無効化されたコントロール、非表示のボタンは、ユーザー体験のための機能です。強制力のある API 認可を提供するものではありません。
 
@@ -905,7 +905,7 @@ CORS は API を呼び出せるブラウザーオリジンを制限しますが�
 想定される運用環境の形式:
 
 ```text
-https://<STATIC_WEB_APP_HOSTNAME>
+https://<FRONTEND_CONTAINER_APP_HOSTNAME>
 ```
 
 想定されるローカル環境の形式:
@@ -1014,8 +1014,8 @@ ID 構成を変更する前に、ホスティングまたはデプロイの問�
 - フロントエンドのビルドが成功したこと。
 - `frontend/dist` に想定されるアセットが含まれていること。
 - デプロイ先が運用環境であること。
-- `SWA_DEPLOYMENT_TOKEN` が現在有効であること。
-- Static Web Apps のルーティングが React のエントリポイントを配信すること。
+- `SWA_DEPLOYMENT_TOKEN（廃止済み。設定不要）` が現在有効であること。
+- Frontend Container Apps のルーティングが React のエントリポイントを配信すること。
 
 追加の診断については、以下を参照してください。
 
@@ -1029,7 +1029,7 @@ docs/troubleshooting.md
 
 以下を絶対にコミットしないでください。
 
-- Azure Static Web Apps のデプロイトークン。
+- Frontend Azure Container Apps のデプロイトークン。
 - アクセストークン。
 - 更新トークン。
 - ID トークン。
@@ -1048,7 +1048,7 @@ docs/troubleshooting.md
 - 共有するターミナルトランスクリプト。
 - 可能な限り、コマンド履歴。
 
-React SPA はパブリッククライアントであり、PKCE を使用した認可コードフローを使用する必要があります。フロントエンドコード、Vite 変数、静的アセット、Static Web Apps の設定に機密資格情報を追加しないでください。
+React SPA はパブリッククライアントであり、PKCE を使用した認可コードフローを使用する必要があります。フロントエンドコード、Vite 変数、静的アセット、Frontend Container Apps の設定に機密資格情報を追加しないでください。
 
 デプロイと自動化の資格情報は、以下のような承認済みの場所にのみ保存してください。
 

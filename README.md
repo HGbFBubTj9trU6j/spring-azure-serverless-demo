@@ -5,9 +5,9 @@ A hands-on project that incrementally evolves a Spring Boot web application into
 The current implementation combines:
 
 - React and Vite
-- Azure Static Web Apps
+- NGINX
 - Spring Boot
-- Azure Container Apps
+- Azure Container Apps for both frontend and backend
 - Azure Container Registry
 - Azure Blob Storage
 - Azure SQL Database
@@ -16,17 +16,15 @@ The current implementation combines:
 - Spring Security OAuth 2.0 Resource Server
 - User Assigned Managed Identity
 - Infrastructure as Code with Bicep
-- Cloud Native Buildpacks
+- Cloud Native Buildpacks for both frontend and backend OCI images
 - Syft for software inventory and SBOM generation
 - Grype for vulnerability scanning
 
-The React frontend is hosted on Azure Static Web Apps and communicates with a Spring Boot REST API running on Azure Container Apps.
+The React frontend and Spring Boot backend are both packaged as OCI images with Cloud Native Buildpacks and deployed to Azure Container Apps. NGINX serves the React/Vite static content and proxies same-origin `/api` requests to the backend at runtime.
 
 Application data is stored in Azure SQL Database. The deployed backend accesses the database through a User Assigned Managed Identity.
 
-> This repository is intended for learning, experimentation, and architecture validation. Review all settings before using the project in a production environment.
-
----
+This repository is intended for learning, experimentation, and architecture validation. Review all settings before using the project in a production environment.
 
 ## Current Implementation
 
@@ -39,33 +37,27 @@ The application currently supports:
 - Delegated API access through the `access_as_user` scope
 - Role-based API authorization with the `Fortune.Admin` app role
 - Role-based Fortune Management UI visibility
-- Random Fortune retrieval
-- Azure SQL-backed Fortune data
-- Resource-backed and database-backed Spring profiles
-- Fortune listing
-- Fortune creation
-- Fortune deletion
-- Fortune Management through the React frontend
-- Managed Identity-based Azure SQL access
-- Least-privilege, object-level database permissions
+- Random Fortune retrieval and Azure SQL-backed Fortune Management
+- Managed Identity-based Azure SQL access with least-privilege object permissions
 - Azure infrastructure deployment with Bicep
-- Backend OCI image creation with Cloud Native Buildpacks
-- Script-based build, deployment, and verification
+- Backend and frontend OCI image creation with Cloud Native Buildpacks
+- Digest-pinned Paketo builder configuration
+- NGINX static frontend hosting and runtime `/api` reverse proxying
+- Backend and frontend deployment to Azure Container Apps
+- Azure Container Registry storage for both application images
+- Script-based build and deployment
 - CI/CD with GitHub Actions
 - GitHub OIDC-based Azure authentication
-- Resource-scoped Azure RBAC for the GitHub Actions managed identity
+- Resource-scoped Azure RBAC for ACR and both Container Apps
 - Environment-specific non-secret configuration through `config/dev.psd1`
-- Dynamic resolution of Azure Container Registry and Azure Static Web Apps deployment targets
-- Automated backend and frontend deployment verification
-- Digest-pinned Paketo builder configuration shared by local builds and GitHub Actions
+- Git SHA-based image identity in CI/CD
 - Independent security scanning of existing ACR images without rebuilding them
+- Matrix-based security scanning for both backend and frontend OCI images
 - Syft JSON and SPDX JSON SBOM generation
 - Grype vulnerability reports generated from the Syft SBOM
 - Private security-report storage in Azure Blob Storage
 - GitHub Actions summaries limited to severity counts
-- Local scripts for scanning ACR images and downloading stored security reports
-
----
+- Local scripts for ACR image inspection and stored-report download
 
 ## Roadmap
 
@@ -87,183 +79,109 @@ The application currently supports:
 - [x] Step 6: CI/CD
   - [x] Backend and frontend automated tests
   - [x] Backend OCI image build and ACR push
-  - [x] Azure Container Apps deployment
-  - [x] Azure Static Web Apps deployment
+  - [x] Azure Container Apps backend deployment
+  - [x] Azure Static Web Apps frontend deployment as the Step 6 architecture
   - [x] GitHub OIDC authentication with a User Assigned Managed Identity
-  - [x] Resource-scoped Azure RBAC for ACR, Container Apps, and Static Web Apps
-  - [x] Environment-specific CI/CD configuration without hardcoded ACR names or Static Web Apps URLs
-  - [x] Backend and frontend deployment verification
+  - [x] Resource-scoped Azure RBAC
+  - [x] Deployment verification
 - [x] Step 7: Software supply chain security / DevSecOps
-  - [x] Local inspection of Buildpacks-produced OCI images with Syft
-  - [x] Syft JSON and SPDX JSON SBOM generation
-  - [x] Grype vulnerability scanning and JSON reporting
-  - [x] Vulnerability remediation followed by re-scanning
+  - [x] Syft SBOM generation and Grype vulnerability scanning
   - [x] Digest-resolved scanning of existing ACR images without rebuilding them
   - [x] Independent `.github/workflows/security-scan.yml` workflow
   - [x] Private Azure Blob Storage for detailed security reports
-  - [x] Container-scoped RBAC for report writers and readers
-  - [x] Local ACR scan and report-download scripts
+  - [x] Verified vulnerability remediation and re-scanning
+- [x] Step 8: Frontend containerization with Cloud Native Buildpacks
+  - [x] React/Vite frontend packaged as an OCI image
+  - [x] NGINX static hosting and same-origin `/api` reverse proxy
+  - [x] Frontend deployment to Azure Container Apps
+  - [x] Frontend CI/CD using Git SHA-tagged OCI images
+  - [x] Frontend Container App RBAC for GitHub Actions
+  - [x] Backend and frontend OCI security scanning with Syft and Grype
+  - [x] Azure Login upgraded to `azure/login@v3`
+  - [x] Obsolete SWA deployment secret and legacy frontend script names removed
 
-Step 4 implementation details are documented in:
+Implementation details:
 
 ```text
 docs/step04-data-access.md
-```
-
-Step 5 implementation details are documented in:
-
-```text
 docs/step05-entra-id-authentication-authorization.md
-```
-
-Step 6 implementation details are documented in:
-
-```text
 docs/step06-cicd.md
 docs/step06-cicd.ja.md
+docs/step07-software-supply-chain-security.md
+docs/step07-software-supply-chain-security.ja.md
+docs/step08-frontend-containerization.md
+docs/step08-frontend-containerization.ja.md
 ```
-
-Step 7 implementation, operating commands, and the verified remediation case study are summarized in [Software Supply Chain Security](#software-supply-chain-security).
 
 ### Planned
 
-- [ ] Step 8: Spring Boot Diagnostics with AI-assisted local diagnostics using Spring Boot Actuator, BootUI, and BootUI MCP
-- [ ] Step 9: Observability with OpenTelemetry and Apache SkyWalking for tracing across HTTP, Spring Boot, and Azure SQL
-- [ ] Step 10: Identity lifecycle management
-- [ ] Step 11: Replace Static Web Apps with a Buildpacks-based frontend container as an alternative architecture
-- [ ] Step 12: AI / RAG with Azure OpenAI, RAG, and OpenTelemetry tracing for AI processing
+- [ ] Step 9: Spring Boot Diagnostics with Spring Boot Actuator, BootUI, and BootUI MCP for AI-assisted local diagnostics
+- [ ] Step 10: Observability with OpenTelemetry and Apache SkyWalking across HTTP, Spring Boot, and Azure SQL
+- [ ] Step 11: AI / RAG with Azure OpenAI, RAG, and OpenTelemetry tracing for AI processing
+- [ ] Step 12: Identity lifecycle management
 
 Future roadmap documents will use the following naming pattern:
 
 ```text
-docs/step08-spring-boot-diagnostics.md
-docs/step09-observability.md
-docs/step10-identity-lifecycle.md
-docs/step11-frontend-container.md
-docs/step12-ai-rag.md
+docs/step09-spring-boot-diagnostics.md
+docs/step10-observability.md
+docs/step11-ai-rag.md
+docs/step12-identity-lifecycle.md
 ```
-
----
 
 ## Architecture
 
 ```text
 Browser
-  │
-  ▼
-Azure Static Web Apps
-  │
-  └── React + Vite
-          │
-          └── MSAL client: spring-azure-serverless-demo-client
-                  │
-                  │ access_as_user
-                  │ Backend API access token
-                  ▼
-            spring-azure-serverless-demo-api
-                  │
-                  │ Authorization: Bearer <access-token>
-                  ▼
-          HTTPS / CORS
-                  │
-                  ▼
-          Azure Container Apps
-                  │
-                  └── Spring Boot REST API
-                        │
-                        ├── Spring Security
-                        │     ├── JWT validation
-                        │     └── Fortune.Admin authorization
-                        │
-                        │ User Assigned Managed Identity
-                        ▼
-                  Azure SQL Database
-                        │
-                        └── dbo.fortunes
+  |
+  | HTTPS
+  v
+Frontend Azure Container App
+  |
+  | NGINX
+  |-- /      -> React + Vite static content
+  |
+  `-- /api/* -> Backend Azure Container App
+                    |
+                    | Spring Boot REST API
+                    | Spring Security
+                    |-- JWT validation
+                    `-- Fortune.Admin authorization
+                    |
+                    | User Assigned Managed Identity
+                    v
+              Azure SQL Database
+                    |
+                    `-- dbo.fortunes
 ```
 
-Azure Static Web Apps hosts the React frontend as a static web application.
+React uses MSAL for Microsoft Entra ID sign-in and for acquiring an access token whose audience is the backend API. The frontend sends the access token as a bearer token when calling same-origin `/api` endpoints.
 
-React uses MSAL for Microsoft Entra ID sign-in and for acquiring an access token whose audience is the backend API.
+NGINX serves the built React/Vite files and uses the runtime `BACKEND_URL` setting to proxy `/api` requests to the Spring Boot backend. The backend hostname is therefore not embedded into browser JavaScript.
 
-Using the same MSAL-based authentication flow in both local and Azure environments reduces environment-specific behavior and simplifies verification.
+Azure Container Apps hosts both frontend and backend. Spring Security independently validates bearer JWT access tokens before protected API requests reach the application. The `access_as_user` delegated scope represents signed-in user access to the backend API, while the `Fortune.Admin` app role is required for administrative API operations.
 
-Azure Container Apps hosts the Spring Boot backend. Spring Security independently validates bearer JWT access tokens before protected API requests reach the application.
+Azure SQL Database provides persistent Fortune data. The backend accesses Azure SQL through a User Assigned Managed Identity without storing a database password in the application.
 
-The `access_as_user` delegated scope represents signed-in user access to the backend API. The `Fortune.Admin` app role is carried in the backend API access token's `roles` claim and is required for administrative API operations.
-
-Azure SQL Database provides persistent Fortune data.
-
-The backend accesses Azure SQL through a User Assigned Managed Identity without storing a database password in the application.
-
-For the current system structure, component responsibilities, identity boundaries, and data-access profiles, see:
-
-```text
-docs/architecture.md
-```
-
-For the Step 5 identity and authorization design, see:
-
-```text
-docs/step05-entra-id-authentication-authorization.md
-```
-
----
+For the detailed Step 8 frontend container architecture, see `docs/step08-frontend-containerization.md`.
 
 ## Repository Structure
 
 ```text
 spring-azure-serverless-demo/
-├── backend/
-│   └── Spring Boot application
-│
-├── frontend/
-│   └── React + Vite application
-│
-├── database/
-│   └── Azure SQL schema, seed data, and security configuration
-│
-├── config/
-│   └── Environment-specific non-secret configuration
-│
-├── infra/
-│   └── Azure infrastructure defined with Bicep
-│
-├── scripts/
-│   └── Build, deployment, configuration, and verification scripts
-│
-├── docs/
-│   └── Roadmap and reference documentation
-│
-├── swa-cli.config.json
+├── backend/       Spring Boot application
+├── frontend/      React + Vite application, Buildpacks project, and NGINX configuration
+├── database/      Azure SQL schema, seed data, and security configuration
+├── config/        Environment-specific non-secret configuration
+├── infra/         Azure infrastructure defined with Bicep
+├── scripts/       Build, deployment, configuration, verification, and security scripts
+├── docs/          Roadmap and reference documentation
 └── README.md
 ```
 
-Environment-specific non-secret settings are stored under:
-
-```text
-config/
-```
-
-The default development environment is defined in:
-
-```text
-config/dev.psd1
-```
-
-This file is the source of truth for environment-specific, non-secret resource names used by the deployment and security scripts, including the resource group, Azure Container Registry, Container Apps environment, managed identities, Container App, Static Web App, Azure SQL resources, security-report storage, and the digest-pinned backend builder image.
-
-The GitHub Actions managed identity is configured with:
-
-```powershell
-GithubActionsIdentityName = "spring-azure-serverless-demo-dev-github-id"
-```
-
-The GitHub Actions workflow also reads deployment configuration from `config/dev.psd1`. It resolves the Azure Container Registry login server from `AcrName` and retrieves the Azure Static Web Apps hostname from Azure by using `StaticWebAppName` and `ResourceGroup`. Environment-specific ACR names and Static Web Apps URLs are therefore not hardcoded in the workflow.
+The default development environment is defined in `config/dev.psd1`. It is the source of truth for environment-specific non-secret resource names used by the deployment and security scripts, including the resource group, Azure Container Registry, Container Apps environment, managed identities, backend and frontend Container Apps, Azure SQL resources, security-report storage, and digest-pinned builder images.
 
 Secret values must not be stored in this file.
-
----
 
 ## Prerequisites
 
@@ -274,8 +192,9 @@ The following tools are required:
 - Azure Container Apps CLI extension
 - Java 21
 - Maven Wrapper
-- Node.js and npm
+- Node.js 24 and npm
 - Docker-compatible container runtime
+- Cloud Native Buildpacks `pack` CLI
 - Git
 - PowerShell
 - sqlcmd
@@ -288,94 +207,77 @@ Verify the local container runtime:
 docker info
 ```
 
-The backend does not require a Dockerfile.
-
-The backend OCI image is created with Spring Boot Buildpacks. A Docker-compatible runtime is still required to execute the Buildpacks build locally.
-
-Azure Static Web Apps CLI is invoked through `npx` by the frontend deployment script.
-
-A globally installed `swa` command is not required by the normal deployment flow.
-
----
+Neither the backend nor the frontend requires an application Dockerfile. Both OCI images are built with Cloud Native Buildpacks. A Docker-compatible runtime is required for local Buildpacks builds.
 
 ## Required Environment Variables
 
-Some build and deployment operations require environment variables that must be prepared by the developer.
+Backend deployment uses:
 
 ```text
 ENTRA_TENANT_ID
-SWA_DEPLOYMENT_TOKEN
 ```
 
-`ENTRA_TENANT_ID` is supplied to the Azure Container Apps backend and is used by Spring Security to configure the Microsoft Entra JWT issuer for backend API access-token validation.
+`ENTRA_TENANT_ID` configures the Microsoft Entra JWT issuer used by Spring Security in the deployed backend.
 
-`SWA_DEPLOYMENT_TOKEN` is used when deploying the generated frontend to Azure Static Web Apps.
-
-Verify their availability without printing their values:
-
-```powershell
-if ($env:ENTRA_TENANT_ID) {
-    Write-Host "ENTRA_TENANT_ID is configured."
-}
-else {
-    Write-Host "ENTRA_TENANT_ID is not configured."
-}
-
-if ($env:SWA_DEPLOYMENT_TOKEN) {
-    Write-Host "SWA_DEPLOYMENT_TOKEN is configured."
-}
-else {
-    Write-Host "SWA_DEPLOYMENT_TOKEN is not configured."
-}
-```
-
-The following Vite values are generated by the frontend build process and are not normally prepared manually:
+Frontend Buildpacks builds use these Vite build-time values:
 
 ```text
-VITE_API_BASE_URL
-VITE_BUILD_VERSION
+VITE_ENTRA_TENANT_ID
+VITE_ENTRA_CLIENT_ID
+VITE_API_SCOPE
 ```
 
-Secret values must not be committed to the repository.
+The frontend Container App receives the backend destination separately at runtime through:
 
----
+```text
+BACKEND_URL
+```
+
+CI/CD currently uses these GitHub Actions secrets:
+
+```text
+AZURE_CLIENT_ID
+AZURE_SUBSCRIPTION_ID
+AZURE_TENANT_ID
+VITE_API_SCOPE
+VITE_ENTRA_CLIENT_ID
+VITE_ENTRA_TENANT_ID
+```
+
+`SWA_DEPLOYMENT_TOKEN` is no longer required by the current deployment path.
+
+Do not commit secret values to the repository.
 
 ## Getting Started
 
-The overall deployment flow is:
+The current deployment flow is:
 
 ```text
 Verify prerequisites and Azure context
-        │
-        ▼
+        |
+        v
 Provision shared Azure infrastructure
-        │
-        ▼
+        |
+        v
 Deploy and verify Azure SQL
-        │
-        ▼
-Build the backend OCI image
-        │
-        ▼
-Deploy the backend to Azure Container Apps
-        │
-        ▼
-Configure GitHub Actions access to the Container App
-        │
-        ▼
-Configure Microsoft Entra ID app registrations, API scope, and app role
-        │
-        ▼
-Build the React frontend
-        │
-        ▼
-Deploy the frontend to Azure Static Web Apps
-        │
-        ▼
-Verify sign-in, access-token API calls, and role-based authorization
+        |
+        v
+Build backend OCI image -> ACR -> Backend Container App
+        |
+        v
+Configure Microsoft Entra ID and GitHub Actions RBAC
+        |
+        v
+Build frontend OCI image -> ACR -> Frontend Container App
+        |
+        v
+Verify sign-in, API access, authorization, and Fortune Management
+        |
+        v
+Run Security Scan for backend and frontend OCI artifacts
 ```
 
-The primary application deployment and security-operations scripts are:
+Primary scripts include:
 
 ```text
 scripts/whatif-infra.ps1
@@ -393,37 +295,15 @@ scripts/scan-backend-image.ps1
 scripts/download-security-report.ps1
 ```
 
-
-The backend API app registration must also expose the `access_as_user` delegated scope and define the `Fortune.Admin` app role. The React client app registration must be granted delegated access to `access_as_user`. See the Step 5 document for the current configuration and verification procedure.
-
-For the complete deployment order, prerequisites, tenant switching, build settings, and verification commands, see:
-
-```text
-docs/deployment.md
-```
+For the complete deployment order and verification commands, see `docs/deployment.md`.
 
 ### GitHub Actions Azure access
 
-`deploy-infra.ps1` provisions the GitHub Actions User Assigned Managed Identity and its federated identity credential. The infrastructure deployment also assigns the permissions that can be configured when the shared resources are created:
+GitHub Actions authenticates to Azure with OIDC and a User Assigned Managed Identity.
 
-| Target resource | Azure role | Purpose |
-|---|---|---|
-| Azure Container Registry | `AcrPush` | Push the backend OCI image |
-| Azure Static Web Apps | `Reader` | Resolve the deployed Static Web Apps hostname for frontend verification |
+The identity has resource-scoped access for the operations performed by CI/CD and security scanning, including ACR push access, Container Apps update access for both backend and frontend, and private security-report storage access.
 
-The Container App is created during the initial backend deployment. After that deployment, run:
-
-```powershell
-./scripts/setup-github-actions.ps1
-```
-
-This script assigns `Container Apps Contributor` to the GitHub Actions managed identity at the individual Container App scope. GitHub Actions uses this permission to update the backend image and inspect the active revision during deployment verification.
-
-The three role assignments are scoped to the individual ACR, Container App, and Static Web App resources rather than to the entire resource group.
-
-GitHub Actions itself deploys application changes to the existing Azure resources. It is not responsible for provisioning the complete infrastructure.
-
----
+`scripts/setup-github-actions.ps1` assigns Container Apps Contributor independently at the backend and frontend Container App scopes. GitHub Actions deploys application changes to existing Azure resources; it does not provision the complete environment on every application build.
 
 ## Local Development
 
@@ -483,90 +363,67 @@ docs/step04-data-access.md
 
 ## Build and Deployment
 
-The backend image is built with Spring Boot Buildpacks.
+Both application components use Cloud Native Buildpacks.
 
-The build uses:
+### Backend
 
-```text
-Paketo Noble Java Tiny Builder
-linux/amd64
-```
+The Spring Boot backend uses the digest-pinned Paketo Noble Java Tiny Builder configured through `BackendBuilderImage` in `config/dev.psd1`.
 
-The builder image is pinned by digest instead of relying on the mutable `latest` tag. The same `BackendBuilderImage` value in `config/dev.psd1` is used by local builds and GitHub Actions so that both paths build with the verified builder.
+### Frontend
 
-The frontend build resolves the deployed Azure Container App endpoint and supplies it to Vite through:
+The React/Vite frontend uses the digest-pinned Paketo Ubuntu Noble Builder configured through `FrontendBuilderImage`.
 
-```text
-VITE_API_BASE_URL
-```
+`scripts/build-frontend.ps1` runs `pack build` and supplies the Microsoft Entra/Vite settings at build time. `VITE_API_BASE_URL` is intentionally empty for the deployed build because browser requests use same-origin `/api` routes.
 
-The frontend deployment script invokes Azure Static Web Apps CLI through:
+`scripts/deploy-frontend.ps1` logs in to ACR, pushes the OCI image, and updates the frontend Azure Container App. NGINX receives `BACKEND_URL` at runtime and proxies `/api` traffic to the backend.
 
-```text
-npx @azure/static-web-apps-cli
-```
+In GitHub Actions, both backend and frontend OCI images use `${{ github.sha }}` as the image tag.
 
-In GitHub Actions, the ACR name is loaded from `config/dev.psd1`. Frontend deployment verification uses `az staticwebapp show` to retrieve the current `defaultHostname` instead of relying on a hardcoded Static Web Apps URL.
-
-Detailed build and deployment instructions are maintained in:
-
-```text
-docs/deployment.md
-```
-
-Microsoft Entra ID, MSAL, backend JWT validation, and role-assignment details are maintained in:
-
-```text
-docs/step05-entra-id-authentication-authorization.md
-```
-
----
+Detailed frontend containerization and deployment behavior is documented in `docs/step08-frontend-containerization.md`.
 
 ## Software Supply Chain Security
 
-Step 7 adds a security-assessment path for the backend OCI image produced by Step 6. The security workflow inspects the artifact already stored in Azure Container Registry; it does not rebuild the application.
+Step 7 established the OCI image as the security assessment boundary. Step 8 extends the same model to the frontend now that both application components are OCI artifacts.
 
 ```text
 CI/CD
-  │
-  └── Build and push backend:<Git SHA>
-            │
-            ▼
-     Azure Container Registry
-            │
-            ├── Resolve tag to OCI digest
-            ├── Syft
-            │     ├── sbom.syft.json
-            │     └── sbom.spdx.json
-            ├── Grype
-            │     └── grype-report.json
-            └── scan-metadata.json
-                    │
-                    ▼
-          Private Azure Blob Storage
+  |
+  +-- backend:<Git SHA>  -> ACR
+  `-- frontend:<Git SHA> -> ACR
+             |
+             v
+      Security Scan
+             |
+      +------+------+
+      |             |
+   backend       frontend
+      |             |
+   Resolve tag to OCI digest
+      |             |
+     Syft          Syft
+      |             |
+     SBOM          SBOM
+      |             |
+    Grype         Grype
+      |             |
+      +------+------+
+             |
+             v
+   Private Azure Blob Storage
 ```
 
-The responsibilities are intentionally separated:
+`.github/workflows/cicd.yml` builds and deploys the application. `.github/workflows/security-scan.yml` independently inventories and assesses existing ACR artifacts without rebuilding them.
+
+The Security Scan uses a matrix for `backend` and `frontend`. A full 40-character Git SHA can be supplied to scan both repositories at that tag. When `image_tag` is left empty, each repository resolves its latest ACR tag independently. Each tag is then resolved to an OCI digest before Syft scans the immutable image reference.
+
+Detailed reports are stored under repository-specific prefixes:
 
 ```text
-.github/workflows/cicd.yml
-  Build, deploy, and verify the application
-
-.github/workflows/security-scan.yml
-  Inventory and assess an existing ACR artifact
+security-reports/backend/<tag>/
+security-reports/frontend/<tag>/
 ```
 
-The manually triggered security workflow accepts a 40-character Git SHA, resolves `backend:<SHA>` to an OCI digest, and scans that immutable reference. Detailed reports are uploaded under:
-
-```text
-security-reports/backend/<Git SHA>/
-├── sbom.syft.json
-├── sbom.spdx.json
-├── grype-report.json
-└── scan-metadata.json
-```
-
-The Blob container is private. Anonymous access and Shared Key authorization are disabled, HTTPS is required, and TLS 1.2 or later is enforced. The GitHub Actions managed identity has `Storage Blob Data Contributor` at the `security-reports` container scope. Human reviewers need only `Storage Blob Data Reader` at the same scope. GitHub Actions displays severity counts, not package names, CVE details, installed versions, fixed versions, or the full SBOM.
+Each report set contains Syft JSON, SPDX JSON, the Grype report, and scan metadata. GitHub Actions displays severity counts only; detailed package and vulnerability information remains in private Azure Blob Storage.
 
 ### Scan an ACR image locally
 
@@ -631,7 +488,7 @@ The application uses Microsoft Entra ID for authentication.
 
 The React application uses MSAL as the application user authentication mechanism in both local and Azure environments.
 
-Azure Static Web Apps provides static frontend hosting and does not add a separate application authentication layer.
+The frontend Azure Container App provides application hosting; user authentication remains the responsibility of React/MSAL with Microsoft Entra ID.
 
 After sign-in, MSAL acquires an access token for the Spring Boot backend API.
 
@@ -799,26 +656,13 @@ The production build emitted a non-blocking bundle-size warning for a chunk larg
 
 ### Deployment Verification
 
-CI/CD deployment verification confirms that the artifacts built from the current Git commit are the artifacts actually deployed.
+CI/CD builds backend and frontend OCI images from the same GitHub workflow commit and tags both images with `${{ github.sha }}`.
 
-Backend verification compares the Git commit SHA with the OCI image tag deployed to Azure Container Apps.
+The deployment scripts update the corresponding Azure Container Apps to those image references. The backend and frontend deployment paths are therefore traceable from the Git commit to the OCI tag stored in ACR and deployed to Container Apps.
 
-Frontend verification compares the Git commit SHA with the version published through:
+Frontend application verification additionally uses the build version published through `/version.json` when validating the deployed application.
 
-```text
-/version.json
-```
-
-Before frontend verification, the workflow resolves the Static Web Apps `defaultHostname` through Azure CLI using the resource name and resource group from `config/dev.psd1`.
-
-These checks are automated by GitHub Actions and are distinct from application E2E scenario verification.
-
-Step 6 CI/CD and deployment verification details are documented in:
-
-```text
-docs/step06-cicd.md
-docs/step06-cicd.ja.md
-```
+These deployment checks are distinct from application E2E scenario verification. Step 6 documents the earlier SWA-based CI/CD stage; Step 8 documents the current frontend Container Apps deployment model.
 
 ### Local Feature Verification
 
@@ -838,7 +682,7 @@ They are not treated as the complete application E2E verification.
 
 E2E verification is based on a user scenario.
 
-For Fortune Management, Azure Static Web Apps is the user entry point.
+For Fortune Management, the frontend Azure Container App is the user entry point.
 
 The verified scenario includes:
 
@@ -875,81 +719,30 @@ Documentation is divided into roadmap documents and cross-cutting reference docu
 
 ### Roadmap Documentation
 
-Roadmap documents describe the implementation and decisions introduced by a specific project step.
-
-Currently available:
-
 ```text
 docs/step04-data-access.md
 docs/step05-entra-id-authentication-authorization.md
 docs/step06-cicd.md
 docs/step06-cicd.ja.md
-```
-
-The Step 7 implementation and operating commands are currently summarized in this README under [Software Supply Chain Security](#software-supply-chain-security).
-
-Future roadmap documents will follow the same naming convention:
-
-```text
-docs/step08-spring-boot-diagnostics.md
-docs/step09-observability.md
-docs/step10-identity-lifecycle.md
-docs/step11-frontend-container.md
-docs/step12-ai-rag.md
+docs/step07-software-supply-chain-security.md
+docs/step07-software-supply-chain-security.ja.md
+docs/step08-frontend-containerization.md
+docs/step08-frontend-containerization.ja.md
 ```
 
 ### Reference Documentation
 
-Current architecture:
-
-```text
-docs/architecture.md
-```
-
-Deployment and environment setup:
-
-```text
-docs/deployment.md
-```
-
-Azure Static Web Apps authentication architecture and boundaries:
-
-```text
-docs/authentication.md
-```
-
-Authentication provisioning and configuration:
-
-```text
-docs/authentication-setup.md
-```
-
-Microsoft Entra ID, React/MSAL, backend access tokens, Spring Security JWT authentication, and role-based authorization:
-
-```text
-docs/step05-entra-id-authentication-authorization.md
-```
-
-GitHub Actions CI/CD and deployment verification:
-
-```text
-docs/step06-cicd.md
-docs/step06-cicd.ja.md
-```
-
-Known issues, diagnostics, and resolutions:
-
-```text
-docs/troubleshooting.md
-```
-
----
+- Current architecture: `docs/architecture.md`
+- Deployment and environment setup: `docs/deployment.md`
+- Authentication architecture: `docs/authentication.md`
+- Authentication provisioning and configuration: `docs/authentication-setup.md`
+- Known issues, diagnostics, and resolutions: `docs/troubleshooting.md`
 
 ## Security Notes
 
 Authentication and authorization are enforced at multiple layers.
 
-Azure Static Web Apps hosts the React frontend.
+The frontend Azure Container App hosts the React/Vite application through NGINX.
 
 Application user authentication is performed by React/MSAL with Microsoft Entra ID.
 
@@ -978,7 +771,6 @@ Detailed SBOMs and vulnerability reports are stored in a private Azure Blob cont
 Do not commit:
 
 - Client Secrets
-- Azure Static Web Apps deployment tokens
 - Access tokens
 - Refresh tokens
 - ID tokens
@@ -1026,7 +818,7 @@ Topics include:
 - Azure Container Apps log retrieval
 - Vite build-time environment variables
 - Vite preview CORS
-- Azure Static Web Apps CLI invocation
+- Frontend Buildpacks and NGINX reverse-proxy diagnostics
 - Vitest worker-pool behavior
 - Authentication and redirect failures
 - MSAL account and silent token-acquisition failures
@@ -1039,18 +831,15 @@ Topics include:
 
 ## Next Steps
 
-### Step 8: Spring Boot Diagnostics
+### Step 9: Spring Boot Diagnostics
 
 The next step introduces local diagnostic capabilities using Spring Boot Actuator, BootUI, and BootUI MCP, including AI-assisted investigation with MCP clients.
 
 Later roadmap work includes:
 
-- Step 9: Observability with OpenTelemetry and Apache SkyWalking for tracing across HTTP, Spring Boot, and Azure SQL
-- Step 10: Identity lifecycle management, including user invitation and onboarding, self-service sign-up, and access reviews
-- Step 11: Buildpacks-based frontend containerization as an alternative architecture that replaces Azure Static Web Apps with Azure Container Apps
-- Step 12: AI / RAG with Azure OpenAI, RAG, and OpenTelemetry tracing for AI processing
-
----
+- Step 10: Observability with OpenTelemetry and Apache SkyWalking across HTTP, Spring Boot, and Azure SQL
+- Step 11: AI / RAG with Azure OpenAI, RAG, and OpenTelemetry tracing for AI processing
+- Step 12: Identity lifecycle management, including user invitation and onboarding, self-service sign-up, and access reviews
 
 ## License
 

@@ -26,7 +26,7 @@ docs/step05-entra-id-authentication-authorization.md
 
 The application uses Microsoft Entra ID for user authentication.
 
-The React SPA performs sign-in and access-token acquisition with MSAL. Azure Static Web Apps hosts the generated frontend, but it is not the authentication boundary for the application.
+The React SPA performs sign-in and access-token acquisition with MSAL. The frontend Azure Container App hosts the generated frontend through NGINX, but it is not the authentication boundary for the application.
 
 The current user-to-API flow is:
 
@@ -94,7 +94,7 @@ Spring Boot REST API
 Spring Security JWT validation
 ```
 
-Azure Static Web Apps is responsible for static frontend hosting and deployment. React/MSAL is responsible for the interactive user authentication flow and access-token acquisition.
+The frontend Azure Container App and NGINX are responsible for frontend hosting; deployment uses an OCI image from Azure Container Registry. React/MSAL is responsible for the interactive user authentication flow and access-token acquisition.
 
 Spring Boot independently authenticates protected API requests by validating Microsoft Entra ID access tokens.
 
@@ -230,7 +230,7 @@ The React frontend also uses role information to control whether Fortune Managem
 
 The backend is deployed as an independently reachable Azure Container Apps endpoint.
 
-The security boundary is therefore the backend's own Spring Security configuration, not the fact that a request came from Azure Static Web Apps.
+The security boundary is therefore the backend's own Spring Security configuration, not the fact that a request came through the frontend Container App.
 
 CORS permits the expected local and deployed frontend origins. CORS is a browser access-control mechanism and is not used as authentication or authorization.
 
@@ -442,7 +442,7 @@ Do not commit:
 - Refresh tokens
 - Client secrets used by tools or other integrations
 - Tenant-specific secret values
-- Azure Static Web Apps deployment tokens
+- obsolete Azure Static Web Apps deployment tokens
 - Real user identities
 - Private certificates or keys
 - Local environment files containing credentials

@@ -181,7 +181,7 @@ Verify:
 
 Correct the SPA App Registration or build configuration and rebuild the frontend.
 
-Azure Static Web Apps hosts the frontend but is not the authentication boundary. The current application does not use `/.auth/me`, `/.auth/login/aad`, or an Azure Static Web Apps authentication Client Secret for user authentication.
+The frontend Azure Container App hosts the frontend through NGINX but is not the authentication boundary. The current application does not use `/.auth/me`, `/.auth/login/aad`, or an Azure Static Web Apps authentication Client Secret for user authentication.
 
 ---
 
@@ -564,3 +564,19 @@ docs/step04-data-access.md
 docs/step05-entra-id-authentication-authorization.md
 docs/step06-cicd.md
 ```
+
+### Frontend Container App Cannot Reach Backend
+
+Verify the frontend Container App runtime `BACKEND_URL`, then inspect the NGINX `/api/` proxy configuration. The deployed browser bundle should use same-origin `/api` URLs rather than embedding the backend Container Apps hostname.
+
+### Browser API Request Is Rejected by CORS After Frontend Migration
+
+The deployed browser calls the frontend origin, and NGINX performs the server-side backend request. Verify that the NGINX proxy removes the browser `Origin` header with `proxy_set_header Origin "";`. Do not weaken Spring Security token validation to solve a CORS problem.
+
+### Frontend Buildpack Image Is Not Found
+
+Build the frontend before deployment and verify that `scripts/build-frontend.ps1` and `scripts/deploy-frontend.ps1` resolve the same image tag. In CI/CD both jobs use the full `${{ github.sha }}` tag.
+
+### Security Scan Finds the Wrong Image
+
+When `image_tag` is supplied, verify that the requested tag exists in both `backend` and `frontend` if both matrix jobs are expected to succeed. When `image_tag` is empty, each ACR repository independently resolves its latest tag. The scan then resolves the selected tag to an OCI digest before Syft runs.

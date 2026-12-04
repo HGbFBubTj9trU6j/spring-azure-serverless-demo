@@ -1,217 +1,46 @@
 # Deployment
 
-This document describes how to provision and deploy the
-spring-azure-serverless-demo application.
-
-The deployment covers:
-
-- Shared Azure infrastructure
-- Azure SQL Database
-- Spring Boot backend
-- React frontend
-- Microsoft Entra ID authentication
-- Deployment verification
-
-For architectural details, see:
-
-```text
-docs/architecture.md
-```
-
-For Step 4 data-access implementation details, see:
-
-```text
-docs/step04-data-access.md
-```
-
----
+This document describes the current deployment model for `spring-azure-serverless-demo`. The current architecture deploys both the Spring Boot backend and React/Vite frontend as OCI images to Azure Container Apps.
 
 ## Deployment Overview
 
-The deployment sequence is:
-
 ```text
 Verify prerequisites and Azure context
-        │
-        ▼
-Provision shared Azure infrastructure
-        │
-        ▼
-Deploy Azure SQL schema and security
-        │
-        ▼
-Configure Microsoft Entra application registrations and authorization
-        │
-        ▼
-Build backend OCI image
-        │
-        ▼
-Push image and perform the initial Azure Container App deployment
-        │
-        ▼
-Configure GitHub Actions access to the Container App
-        │
-        ▼
-Build React frontend
-        │
-        ▼
-Deploy frontend to Azure Static Web Apps
-        │
-        ▼
-Verify the deployed application
+  -> Provision shared Azure infrastructure
+  -> Deploy and verify Azure SQL
+  -> Configure Microsoft Entra ID
+  -> Build backend OCI -> ACR -> Backend Container App
+  -> Build frontend OCI -> ACR -> Frontend Container App
+  -> Configure GitHub Actions resource-scoped RBAC
+  -> Verify authentication, authorization, and Fortune Management
+  -> Run backend/frontend OCI Security Scan
 ```
 
-The deployment scripts load environment-specific non-secret values from:
-
-```text
-config/dev.psd1
-```
-
-A different environment can be selected when supported by a script.
-
----
-
-## Administrative Boundaries
-
-The application spans two Microsoft Entra ID tenant contexts.
-
-```text
-Azure Subscription Tenant
-  │
-  ├── Resource Group
-  ├── Azure Container Registry
-  ├── Azure Container Apps Environment
-  ├── Azure Container App
-  ├── Container App runtime Managed Identity
-  ├── GitHub Actions Managed Identity and federated credential
-  ├── Azure Static Web Apps
-  └── Azure SQL resources
-
-Authentication Tenant
-  │
-  ├── React SPA App Registration
-  ├── Backend API App Registration
-  └── Backend API Service Principal
-```
-
-The Azure subscription tenant contains the application infrastructure and deployment identities.
-
-The authentication tenant contains the identities used by React/MSAL and the Spring Security resource server. Azure Static Web Apps provides static hosting only; it is not the user-authentication boundary.
-
-Always verify the active Azure CLI tenant and subscription before running tenant-specific scripts.
-
----
+Environment-specific non-secret values are loaded from `config/dev.psd1`.
 
 ## Prerequisites
 
-The following tools are required:
-
-- Azure CLI
-- Bicep CLI
+- Azure CLI and Bicep CLI
 - Azure Container Apps CLI extension
-- Java 21
-- Maven Wrapper
-- Node.js and npm
+- Java 21 and Maven Wrapper
+- Node.js 24 and npm
 - Docker-compatible container runtime
-- PowerShell
-- Git
+- Cloud Native Buildpacks `pack` CLI
+- PowerShell and Git
 - sqlcmd
+- Syft and Grype for local security work
 
-Verify Azure CLI:
-
-```powershell
-az version
-```
-
-Verify Bicep:
-
-```powershell
-az bicep version
-```
-
-Verify the Container Apps extension:
-
-```powershell
-az extension show `
-  --name containerapp
-```
-
-Verify Java:
-
-```powershell
-java --version
-```
-
-Verify Node.js and npm:
-
-```powershell
-node --version
-npm --version
-```
-
-Verify the container runtime:
+Verify the container runtime before a local Buildpacks build:
 
 ```powershell
 docker info
 ```
 
-Verify sqlcmd:
+## Configuration
 
-```powershell
-sqlcmd -?
-```
+`config/dev.psd1` contains environment-specific non-secret resource names including ACR, the Container Apps environment, backend and frontend Container Apps, Azure SQL, managed identities, security-report storage, and digest-pinned builder images.
 
-Azure Static Web Apps CLI is invoked through `npx` by the deployment script.
-
-A globally installed `swa` command is not required by the normal deployment flow.
-
----
-
-## Required Environment Variables
-
-The developer must prepare the following environment variables when applicable:
-
-```text
-ENTRA_TENANT_ID
-VITE_ENTRA_TENANT_ID
-VITE_ENTRA_CLIENT_ID
-VITE_API_SCOPE
-SWA_DEPLOYMENT_TOKEN
-```
-
-### ENTRA_TENANT_ID
-
-`ENTRA_TENANT_ID` identifies the authentication tenant whose access tokens the Spring Security resource server accepts. It is a non-secret environment value required for backend deployment.
-
-Verify that it is defined without displaying its value:
-
-```powershell
-if ($env:ENTRA_TENANT_ID) {
-    Write-Host "ENTRA_TENANT_ID is configured."
-}
-else {
-    Write-Host "ENTRA_TENANT_ID is not configured."
-}
-```
-
-### SWA_DEPLOYMENT_TOKEN
-
-`SWA_DEPLOYMENT_TOKEN` is required when deploying the generated frontend to Azure Static Web Apps.
-
-Verify that it is defined without displaying its value:
-
-```powershell
-if ($env:SWA_DEPLOYMENT_TOKEN) {
-    Write-Host "SWA_DEPLOYMENT_TOKEN is configured."
-}
-else {
-    Write-Host "SWA_DEPLOYMENT_TOKEN is not configured."
-}
-```
-
-### React/MSAL Build Values
-
-The production frontend build requires the following non-secret identity values:
+Frontend MSAL values are build-time configuration:
 
 ```text
 VITE_ENTRA_TENANT_ID
@@ -219,704 +48,176 @@ VITE_ENTRA_CLIENT_ID
 VITE_API_SCOPE
 ```
 
-They identify the authentication tenant, React SPA App Registration, and delegated backend API scope. Configure them from the values produced by `scripts/41-deploy-identity.ps1`. Do not substitute an application client secret; the React SPA is a public client and uses authorization code flow with PKCE.
-
-### Build-generated Vite Values
-
-The following values are generated by the frontend build process:
-
-```text
-VITE_API_BASE_URL
-VITE_BUILD_VERSION
-```
-
-They are not prerequisites that normally need to be configured manually.
-
-`VITE_API_BASE_URL` is resolved from the deployed Azure Container App.
-
-`VITE_BUILD_VERSION` is derived from the current Git state.
-
----
-
-## Verify the Azure CLI Context
-
-Before deploying Azure subscription resources, verify the active Azure CLI context.
-
-```powershell
-az account show `
-  --query "{tenantId:tenantId,subscriptionId:id,subscriptionName:name}" `
-  --output table
-```
-
-If necessary, sign in to the Azure subscription tenant:
-
-```powershell
-az login `
-  --tenant <AZURE_SUBSCRIPTION_TENANT_ID>
-```
-
-Select the target subscription:
-
-```powershell
-az account set `
-  --subscription <AZURE_SUBSCRIPTION_ID>
-```
-
-Verify the context again before continuing.
-
----
-
-## Environment Configuration
-
-The default development configuration is stored in:
-
-```text
-config/dev.psd1
-```
-
-It contains non-secret environment-specific values such as:
-
-- Resource Group name
-- Azure Container Registry name
-- Azure Container Apps Environment name
-- Azure Container App name
-- GitHub Actions Managed Identity name
-- Azure Static Web Apps name
-- Azure SQL server name
-- Azure SQL database name
-
-Secret values must not be stored in this file.
-
----
+The backend tenant configuration still uses `ENTRA_TENANT_ID` where required. The frontend backend destination is runtime configuration through `BACKEND_URL`. `SWA_DEPLOYMENT_TOKEN` is no longer required.
 
 ## Step 1: Preview Infrastructure Changes
-
-Preview the Bicep deployment before applying it:
 
 ```powershell
 .\scripts\whatif-infra.ps1
 ```
 
-Alternatively, run the subscription-scoped What-If operation directly:
+Review Create, Modify, Delete, NoChange, and Ignore results before applying infrastructure changes. Azure-managed properties can appear as modifications even when Bicep-managed configuration has not changed.
 
-```powershell
-az deployment sub what-if `
-  --name spring-azure-serverless-demo `
-  --location japaneast `
-  --parameters .\infra\dev.bicepparam
-```
-
-Review the proposed resource additions, changes, and deletions before deployment.
-
-The Azure Container App is deployed separately after the backend image is built and is therefore outside the shared-infrastructure deployment path.
-
-Azure-managed properties can appear as modifications in later What-If results even when the Bicep-managed configuration has not changed.
-
----
-
-## Step 2: Deploy Shared Azure Infrastructure
-
-Deploy the shared Azure infrastructure:
+## Step 2: Deploy Shared Infrastructure
 
 ```powershell
 .\scripts\deploy-infra.ps1
 ```
 
-The subscription-scoped deployment creates or updates the shared resources required by the application.
+Shared infrastructure includes ACR, the Container Apps environment, managed identities, Azure SQL infrastructure, security-report storage, and reusable role assignments. Application Container Apps are reconciled by their dedicated deployment paths.
 
-These resources include:
-
-- Resource Group
-- Azure Container Registry
-- Azure Container Apps Environment
-- User Assigned Managed Identity
-- Azure Static Web Apps
-- Azure SQL infrastructure
-- Required Azure role assignments that can be created before the Container App exists
-
-The shared-infrastructure deployment creates the GitHub Actions Managed Identity and its federated identity credential. It assigns resource-scoped access for Azure Container Registry (`AcrPush`) and Azure Static Web Apps (`Reader`).
-
-The Azure Container App itself is deployed later after the backend OCI image is available. Its `Container Apps Contributor` assignment is therefore applied afterward by `scripts/setup-github-actions.ps1`.
-
-### Verify Shared Infrastructure
-
-List relevant resources in the Resource Group:
-
-```powershell
-az resource list `
-  --resource-group spring-azure-serverless-demo-rg `
-  --query "[].{Name:name,Type:type,Location:location}" `
-  --output table
-```
-
-Use the actual Resource Group from the selected environment configuration when it differs from the development example.
-
----
-
-## Step 3: Deploy the Database
-
-Deploy the Azure SQL schema, seed data, database principal, and permissions:
+## Step 3: Deploy and Verify the Database
 
 ```powershell
 .\scripts\deploy-database.ps1
-```
-
-The script uses the selected environment configuration to resolve the Azure SQL server, database, and Managed Identity names.
-
-Database deployment includes:
-
-- Application schema
-- Initial Fortune data
-- Managed Identity database principal
-- Object-level permissions
-
-The deployed Container App identity receives the permissions currently required on:
-
-```text
-dbo.fortunes
-```
-
-The expected permissions are:
-
-```text
-SELECT
-INSERT
-DELETE
-```
-
-### Verify the Database
-
-Run:
-
-```powershell
 .\scripts\verify-database.ps1
 ```
 
-The verification covers:
+The database deployment creates or updates the Fortune schema, seed data, managed-identity principal, and required permissions. See `docs/step04-data-access.md` for the data-access design.
 
-- Database connectivity
-- Database name and collation
-- `dbo.fortunes` table structure
-- Managed Identity database principal
-- Absence of fixed database role membership
-- Object-level permissions on `dbo.fortunes`
+## Step 4: Configure Microsoft Entra ID
 
-The expected object-level permissions are:
+The React SPA and backend API use separate App Registrations. The identity deployment configures:
 
-```text
-DELETE
-INSERT
-SELECT
-```
+- backend API Application ID URI
+- `access_as_user` delegated scope
+- `Fortune.Admin` app role
+- backend API Service Principal
+- React SPA redirect URIs
+- delegated SPA permission to the backend API
 
-Detailed database design and verification information is documented in:
+Use the deployed frontend Container App origin as the production SPA redirect origin. See `docs/authentication-setup.md` for the complete identity sequence.
 
-```text
-docs/step04-data-access.md
-```
+## Step 5: Build and Deploy the Backend
 
----
-
-## Step 4: Configure Microsoft Entra ID Authentication and Authorization
-
-While signed in to the Azure subscription tenant, obtain the production Static Web Apps hostname using the names from `config/dev.psd1`:
-
-```powershell
-$swaHostname = az staticwebapp show `
-  --name spring-azure-serverless-demo-dev-swa `
-  --resource-group spring-azure-serverless-demo-rg `
-  --query defaultHostname `
-  --output tsv
-```
-
-Switch to the authentication tenant:
-
-```powershell
-az login `
-  --tenant <AUTHENTICATION_TENANT_ID> `
-  --allow-no-subscriptions
-```
-
-Create or update the backend API and React SPA App Registrations:
-
-```powershell
-.\scripts\41-deploy-identity.ps1 `
-  -StaticWebAppHostname $swaHostname
-```
-
-The script configures:
-
-- The backend API Application ID URI.
-- The `access_as_user` delegated scope.
-- The `Fortune.Admin` app role.
-- The backend API Service Principal.
-- The React SPA platform and production/local redirect URIs.
-- The SPA's delegated permission to the backend API.
-
-No client secret is created for the React SPA. It is a public client and authenticates with MSAL by using authorization code flow with PKCE.
-
-Return to the Azure subscription tenant and select the deployment subscription before continuing. Then set the environment values required by backend deployment and the frontend build:
-
-```text
-ENTRA_TENANT_ID
-VITE_ENTRA_TENANT_ID
-VITE_ENTRA_CLIENT_ID
-VITE_API_SCOPE
-```
-
-For the full identity procedure, consent requirements, app-role assignment, and verification steps, follow:
-
-```text
-docs/authentication-setup.md
-```
-
----
-
-## Step 5: Build the Backend OCI Image
-
-Build the backend image:
+Build:
 
 ```powershell
 .\scripts\build-backend.ps1
 ```
 
-By default, the script loads:
-
-```text
-config/dev.psd1
-```
-
-When supported, a different environment can be selected:
-
-```powershell
-.\scripts\build-backend.ps1 `
-  -Environment prod
-```
-
-The build script:
-
-1. Loads environment-specific configuration.
-2. Determines the current Git commit.
-3. Detects whether the working tree has uncommitted changes.
-4. Creates an image tag.
-5. Runs the Spring Boot automated tests.
-6. Builds the backend OCI image with Spring Boot Buildpacks.
-7. Stores the resulting image in the local container runtime.
-
-Example image tags:
-
-```text
-<REGISTRY_NAME>.azurecr.io/backend:abc1234
-<REGISTRY_NAME>.azurecr.io/backend:abc1234-dirty
-```
-
-The `-dirty` suffix indicates that the image was built from a working tree containing uncommitted changes.
-
-### Buildpacks Configuration
-
-The backend image is built with:
-
-```text
-Paketo Noble Java Tiny Builder
-linux/amd64
-```
-
-The build uses a versioned builder rather than relying on a mutable `latest` tag.
-
-The target platform is explicitly configured as:
-
-```text
-linux/amd64
-```
-
-### Verify the Local Image
-
-List the generated backend images:
-
-```powershell
-docker images `
-  --format "{{.Repository}}:{{.Tag}} {{.ID}}" |
-  Select-String "backend"
-```
-
-Inspect the generated image platform and Spring Boot version:
-
-```powershell
-docker image inspect `
-  <BACKEND_IMAGE> `
-  --format "Backend={{.Os}}/{{.Architecture}} SpringBoot={{index .Config.Labels `"org.springframework.boot.version`"}}"
-```
-
-The expected deployment platform is:
-
-```text
-linux/amd64
-```
-
----
-
-## Step 6: Deploy the Backend
-
-Deploy the backend image to Azure Container Apps:
+Deploy:
 
 ```powershell
 .\scripts\deploy-backend.ps1
 ```
 
-By default, the script loads:
+The backend is built with Cloud Native Buildpacks, stored as an OCI image, pushed to ACR, and deployed to the backend Azure Container App. The deployed backend uses a User Assigned Managed Identity for Azure SQL.
 
-```text
-config/dev.psd1
-```
-
-When supported, a different environment can be selected:
+Verify the deployed image rather than relying only on an HTTP response from an old revision:
 
 ```powershell
-.\scripts\deploy-backend.ps1 `
-  -Environment prod
-```
-
-The deployment script:
-
-1. Loads environment-specific configuration.
-2. Determines the image tag from the current Git state.
-3. Signs in to Azure Container Registry.
-4. Pushes the backend OCI image.
-5. Resolves the Container Apps Environment resource ID.
-6. Resolves the User Assigned Managed Identity resource ID.
-7. Deploys or updates the Azure Container App through Bicep.
-8. Displays the deployed image and Container App endpoint.
-
-This Bicep-backed path is used for the initial Container App deployment and for intentional infrastructure reconciliation. GitHub Actions uses `scripts/deploy-backend-image.ps1` instead, which updates only the image on the existing Container App.
-
-### Verify the Deployed Image
-
-```powershell
+$config = Import-PowerShellDataFile .\config\dev.psd1
 az containerapp show `
-  --name spring-azure-serverless-dev-ca `
-  --resource-group spring-azure-serverless-demo-rg `
+  --name $config.ContainerAppName `
+  --resource-group $config.ResourceGroup `
   --query properties.template.containers[0].image `
   --output tsv
 ```
 
-### Verify the Container App
+## Step 6: Build and Deploy the Frontend
+
+Build:
 
 ```powershell
-az containerapp show `
-  --name spring-azure-serverless-dev-ca `
-  --resource-group spring-azure-serverless-demo-rg `
-  --query "{state:properties.provisioningState,fqdn:properties.configuration.ingress.fqdn}" `
-  --output table
+.\scripts\build-frontend.ps1
 ```
 
-Retrieve the Container App FQDN:
+The build uses Cloud Native Buildpacks and passes Vite/MSAL configuration at build time. `VITE_API_BASE_URL` is intentionally empty for the deployed build because browser traffic uses same-origin `/api`.
+
+Deploy:
 
 ```powershell
-$fqdn = az containerapp show `
-  --name spring-azure-serverless-dev-ca `
-  --resource-group spring-azure-serverless-demo-rg `
-  --query properties.configuration.ingress.fqdn `
-  --output tsv
+.\scripts\deploy-frontend.ps1
 ```
 
-Confirm that a protected API rejects an unauthenticated request:
+The deployment pushes `<acr>.azurecr.io/frontend:<tag>` to ACR and updates the frontend Azure Container App. NGINX receives `BACKEND_URL` at runtime and serves static content while proxying `/api/*` to the backend.
 
-```powershell
-curl.exe -i "https://$fqdn/api/fortune"
-```
+Verify the frontend Container App FQDN and active image with `az containerapp show`, then validate `/version.json` and the application UI.
 
-The expected response is `401 Unauthorized`. Functional API verification requires a valid access token with the `access_as_user` delegated scope. Administrative endpoints additionally require the `Fortune.Admin` app role.
-
-Use the deployed React/MSAL user flow for normal end-to-end verification. Do not weaken backend authorization or copy real access tokens into documentation or scripts merely to make a direct request succeed.
-
----
-
-## Step 7: Configure GitHub Actions Deployment Access
-
-After the initial Container App exists, configure the remaining resource-scoped role assignment:
+## Step 7: Configure GitHub Actions Azure Access
 
 ```powershell
 .\scripts\setup-github-actions.ps1
 ```
 
-The script loads the selected environment configuration and grants the GitHub Actions Managed Identity `Container Apps Contributor` on the target Container App.
+GitHub Actions authenticates with Azure OIDC. Its managed identity receives resource-scoped access for ACR and both Container Apps. Backend and frontend Container Apps each have their own Container Apps Contributor role assignment. The CI/CD identity does not receive Azure SQL permissions.
 
-The complete CI/CD authorization model is:
-
-| Resource | Role | Provisioning point |
-|---|---|---|
-| Azure Container Registry | `AcrPush` | Shared infrastructure deployment |
-| Azure Static Web App | `Reader` | Shared infrastructure deployment |
-| Azure Container App | `Container Apps Contributor` | `setup-github-actions.ps1` after initial backend deployment |
-
-The GitHub Actions identity is separate from the Container App runtime identity. It must not receive Azure SQL permissions.
-
----
-
-## Step 8: Build the Frontend
-
-Verify the React/MSAL build values before building:
-
-```powershell
-$required = @(
-    "VITE_ENTRA_TENANT_ID",
-    "VITE_ENTRA_CLIENT_ID",
-    "VITE_API_SCOPE"
-)
-
-foreach ($name in $required) {
-    if (-not [System.Environment]::GetEnvironmentVariable($name)) {
-        throw "$name is not configured."
-    }
-}
-```
-
-Build the frontend:
-
-```powershell
-.\scripts\build-frontend.ps1
-```
-
-The frontend build script:
-
-1. Loads the selected environment configuration.
-2. Retrieves the deployed Container App FQDN.
-3. Sets `VITE_API_BASE_URL`.
-4. Uses the configured React/MSAL tenant, client, and API scope values.
-5. Determines the current Git commit.
-6. Detects whether the working tree is dirty.
-7. Sets `VITE_BUILD_VERSION` and writes `version.json`.
-8. Runs the Vite production build.
-
-The generated frontend is written to:
+Current CI/CD GitHub secrets are:
 
 ```text
-frontend/dist
+AZURE_CLIENT_ID
+AZURE_SUBSCRIPTION_ID
+AZURE_TENANT_ID
+VITE_API_SCOPE
+VITE_ENTRA_CLIENT_ID
+VITE_ENTRA_TENANT_ID
 ```
 
-Do not manually modify or commit generated files under `frontend/dist`.
+## Step 8: Verify the Deployed Application
 
-### Verify the Embedded API URL
+Use the frontend Container App as the user entry point. Verify:
 
-```powershell
-Select-String `
-  -Path .\frontend\dist\assets\*.js `
-  -Pattern "localhost:8080","azurecontainerapps.io"
-```
+- React application loads
+- Microsoft Entra ID sign-in succeeds
+- normal protected Fortune retrieval succeeds
+- `Fortune.Admin` controls administrative operations
+- Fortune list/create/delete succeeds for an authorized user
+- `/api` traffic is routed through the frontend origin
+- expected build version is served
 
-For an Azure deployment build, the generated artifacts should contain the deployed Container App endpoint and the intended non-secret MSAL identifiers.
+Direct backend GET/POST/DELETE checks are deployed-backend feature verification. They are not, by themselves, the application E2E scenario.
 
----
+## CI/CD Deployment
 
-## Step 9: Deploy the Frontend
-
-Before deploying the frontend, verify that `SWA_DEPLOYMENT_TOKEN` is configured without displaying its value.
-
-Deploy the generated frontend:
-
-```powershell
-.\scripts\deploy-frontend.ps1
-```
-
-The script uses Azure Static Web Apps CLI through `npx` and deploys `frontend/dist` explicitly to the production environment.
-
-Verify the production environment:
-
-```powershell
-az staticwebapp environment list `
-  --name spring-azure-serverless-demo-dev-swa `
-  --resource-group spring-azure-serverless-demo-rg `
-  --output table
-```
-
-The production environment is represented by `default` and should report a ready state.
-
----
-
-## Step 10: Verify the Deployed Application
-
-Retrieve the Azure Static Web Apps production hostname:
-
-```powershell
-$swaHostname = az staticwebapp show `
-  --name spring-azure-serverless-demo-dev-swa `
-  --resource-group spring-azure-serverless-demo-rg `
-  --query defaultHostname `
-  --output tsv
-
-Write-Host "https://$swaHostname"
-```
-
-Open the displayed URL in a browser.
-
-Verify authentication and authorization behavior:
-
-- The static React application loads before sign-in.
-- **Sign in** starts the React/MSAL authorization-code flow with PKCE.
-- A registered and permitted user can sign in.
-- The frontend acquires an API access token with `access_as_user`.
-- The backend rejects missing, invalid, or incorrectly scoped tokens.
-- Administrative operations require `Fortune.Admin` in the backend as well as in the UI.
-- Sign-out completes successfully.
-
-Verify the application:
-
-- The frontend build version is displayed.
-- A random Fortune can be retrieved.
-- Existing Fortune records are displayed in Fortune Management.
-- A Fortune can be added.
-- The added Fortune appears in the management list.
-- The added Fortune can be deleted.
-- The deleted Fortune disappears from the management list.
-
-The Fortune Management verification is a user-scenario verification through the deployed application.
-
-Direct API calls alone are not treated as the application E2E scenario.
-
-Detailed testing and verification definitions are documented in:
+`.github/workflows/cicd.yml` runs separate backend and frontend jobs. Both use the workflow Git commit SHA as the OCI image tag:
 
 ```text
-docs/testing.md
+backend:<github.sha>
+frontend:<github.sha>
 ```
 
-Step 4-specific verification details are documented in:
+`azure/login@v3` is used for Azure OIDC sign-in. Workflow-only changes under `.github/**` are excluded from automatic application builds by the current path filter and can be validated with `workflow_dispatch`.
 
-```text
-docs/step04-data-access.md
-```
+## Security Scan
 
----
+`.github/workflows/security-scan.yml` is separate from CI/CD and scans existing ACR artifacts without rebuilding them. Its matrix covers `backend` and `frontend`. Syft generates SBOMs, Grype performs vulnerability evaluation, and detailed reports are stored in private Azure Blob Storage.
 
-## Frontend-only Redeployment
+## Component-only Redeployment
 
-When only the frontend changes:
-
-1. Verify `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_CLIENT_ID`, and `VITE_API_SCOPE`.
-2. Rebuild the frontend.
-3. Verify `SWA_DEPLOYMENT_TOKEN`.
-4. Deploy the generated frontend.
+### Frontend only
 
 ```powershell
 .\scripts\build-frontend.ps1
 .\scripts\deploy-frontend.ps1
 ```
 
-Backend and database deployment are not required when their deployed configuration has not changed.
+Backend and database deployment are not required if their configuration is unchanged.
 
----
-
-## Backend-only Redeployment
-
-When only the backend changes:
-
-1. Run backend tests.
-2. Build the backend OCI image.
-3. Push and deploy the backend.
-4. Verify the deployed image and protected API behavior.
-
-For a manual Bicep-backed deployment:
+### Backend only
 
 ```powershell
 .\scripts\build-backend.ps1
 .\scripts\deploy-backend.ps1
 ```
 
-In GitHub Actions, the existing Container App is updated with `scripts/deploy-backend-image.ps1`.
-
-If the backend API contract changes, rebuild and redeploy the frontend when required.
-
----
-
-## Database-only Redeployment
-
-When only database scripts or permissions change:
+### Database only
 
 ```powershell
 .\scripts\deploy-database.ps1
 .\scripts\verify-database.ps1
 ```
-
-Review database changes carefully before applying them to a non-development environment.
-
----
-
-## Full Redeployment
-
-For a complete rebuild of the application environment, follow this order:
-
-```text
-1. Deploy shared Azure infrastructure
-2. Deploy and verify the database
-3. Configure or verify the Microsoft Entra App Registrations
-4. Build the backend image
-5. Perform the initial backend deployment
-6. Configure GitHub Actions access to the Container App
-7. Build the frontend
-8. Deploy the frontend
-9. Verify authentication, authorization, and the deployed user scenario
-```
-
-The corresponding primary commands are:
-
-```powershell
-.\scripts\deploy-infra.ps1
-
-.\scripts\deploy-database.ps1
-.\scripts\verify-database.ps1
-
-.\scripts\build-backend.ps1
-.\scripts\deploy-backend.ps1
-.\scripts\setup-github-actions.ps1
-
-.\scripts\build-frontend.ps1
-.\scripts\deploy-frontend.ps1
-```
-
-Run `scripts/41-deploy-identity.ps1` as required for the target authentication tenant and Static Web Apps hostname. Configure consent and `Fortune.Admin` assignments according to `docs/authentication-setup.md`.
-
----
 
 ## Secret Handling
 
-Do not commit:
+Never commit access tokens, refresh tokens, Azure credentials, SQL credentials, private certificates, or keys. The React SPA is a public client and must not receive a client secret. Current Azure CI/CD authentication uses OIDC instead of a stored Azure client secret.
 
-- Client secrets
-- Azure Static Web Apps deployment tokens
-- Access tokens
-- Refresh tokens
-- Azure credentials
-- SQL credentials
-- Private certificates or keys
-- Environment-specific generated authentication files
+Use approved secret-storage locations such as GitHub Actions secrets, Azure Key Vault, or local user environment variables where appropriate.
 
-Use appropriate secret storage such as:
+## Related Documentation
 
-- Azure Static Web Apps application settings
-- GitHub Actions secrets
-- Azure Key Vault
-- Local user environment variables
-
-Generated files under `frontend/dist` must not be committed.
-
----
-
-## Deployment Troubleshooting
-
-Deployment troubleshooting is documented separately in:
-
-```text
-docs/troubleshooting.md
-```
-
-Relevant topics include:
-
-- Azure CLI context and tenant selection
-- Bicep diagnostics
-- Azure Static Web Apps environment selection
-- Microsoft Entra ID redirect and token configuration
-- Azure SQL authentication
-- Managed Identity permissions
-- Buildpacks builder architecture
-- Container runtime connectivity
-- Vite build-time environment variables
-- Azure Container Apps log retrieval
+- `docs/architecture.md`
+- `docs/authentication.md`
+- `docs/authentication-setup.md`
+- `docs/troubleshooting.md`
+- `docs/step08-frontend-containerization.md`
