@@ -10,8 +10,13 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api")
 public class VersionController {
-    @Value("${application.version}")
-    private String version;
+
+    private final String version;
+
+    public VersionController(
+            @Value("${application.version}") String version) {
+        this.version = version;
+    }
 
     @GetMapping("/version")
     public Map<String, String> version() {

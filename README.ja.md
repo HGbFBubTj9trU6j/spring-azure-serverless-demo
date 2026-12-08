@@ -7,6 +7,9 @@ Spring Boot Webアプリケーションを、Microsoft Azure上のサーバー�
 - ReactとVite
 - NGINX
 - Spring Boot
+- Spring Boot Actuator
+- Local診断用のBootUI GUI、REST API、MCP Server
+- 検証済みMCP ClientとしてのJetBrains AI Assistant
 - フロントエンドとバックエンドの両方をホストするAzure Container Apps
 - Azure Container Registry
 - Azure Blob Storage
@@ -55,6 +58,12 @@ ReactフロントエンドとSpring Bootバックエンドは、どちらもClou
 - Syft SBOMを入力にしたGrype脆弱性レポート
 - Azure Blob StorageへのSecurity Reportの非公開保存
 - Severity件数だけに限定したGitHub Actions Summary
+- Spring Boot ActuatorによるHealth、Metrics、Endpoint診断
+- BootUI GUIによる診断とArchitecture Scan
+- HTTPie + jqを使用したBootUI REST API診断
+- JetBrains AI AssistantからBootUI MCP Serverへの接続
+- `VersionController`のConstructor Injection化と専用MVC回帰テスト
+- Backend全22テスト成功とArchitecture違反1件から0件への改善
 
 ## ロードマップ
 
@@ -88,6 +97,14 @@ ReactフロントエンドとSpring Bootバックエンドは、どちらもClou
   - [x] Backend / Frontend双方をSyft / Grype Security Scan対象化
   - [x] `azure/login@v3`へ更新
   - [x] 不要になったSWA Deployment Secretと旧Frontend Script名を整理
+- [x] Step 9: Spring BootのLocal診断
+  - [x] Spring Boot ActuatorによるHealth、Metrics、Mapping確認
+  - [x] BootUI GUIとREST APIによる診断
+  - [x] JetBrains AI AssistantからBootUI MCP Serverへ接続
+  - [x] HTTPie + jqとCSRF対応によるArchitecture診断
+  - [x] `VersionController`をField InjectionからConstructor Injectionへ改善
+  - [x] Backend全22テスト成功
+  - [x] BootUI Architecture違反を1件から0件へ改善
 
 実装の詳細:
 
@@ -100,11 +117,12 @@ docs/step07-software-supply-chain-security.md
 docs/step07-software-supply-chain-security.ja.md
 docs/step08-frontend-containerization.md
 docs/step08-frontend-containerization.ja.md
+docs/step09-spring-boot-local-diagnostics.md
+docs/step09-spring-boot-local-diagnostics.ja.md
 ```
 
 ### 計画中
 
-- [ ] Step 9: Spring Boot Actuator、BootUI、BootUI MCPによるAI支援ローカル診断
 - [ ] Step 10: OpenTelemetryとApache SkyWalkingによるHTTP、Spring Boot、Azure SQLの可観測性
 - [ ] Step 11: Azure OpenAI、RAG、およびAI処理のOpenTelemetry Trace
 - [ ] Step 12: IDライフサイクル管理
@@ -112,7 +130,6 @@ docs/step08-frontend-containerization.ja.md
 今後のロードマップドキュメントは次の命名規則を使用します。
 
 ```text
-docs/step09-spring-boot-diagnostics.md
 docs/step10-observability.md
 docs/step11-ai-rag.md
 docs/step12-identity-lifecycle.md
@@ -154,6 +171,20 @@ Azure SQL Databaseは永続的なFortune Dataを提供します。BackendはData
 
 Step 8のFrontend Container Architectureの詳細は`docs/step08-frontend-containerization.ja.md`を参照してください。
 
+Step 9では、Deploy済みRequest Pathを変更せず、Spring Boot BackendへLocal Diagnostic Planeを追加しました。ActuatorはHealth、Metrics、Mappingを提供し、BootUIはGUIとRESTによる診断を提供します。BootUI MCP Serverは診断操作をMCP Clientへ公開し、検証ではJetBrains AI Assistantを使用してRuntime EvidenceとSource Codeを照合しました。操作と検証の詳細は`docs/step09-spring-boot-local-diagnostics.ja.md`を参照してください。
+
+```text
+Developer / MCP Client
+        |
+        +-- Actuator --------> Health、Metrics、Mappings
+        +-- BootUI GUI ------> 対話的Runtime診断
+        +-- BootUI REST API -> HTTPie + jq診断
+        `-- BootUI MCP ------> AI支援調査
+                                  |
+                                  v
+                         Local Spring Boot Backend
+```
+
 ## リポジトリ構成
 
 ```text
@@ -189,6 +220,8 @@ Secret値をこのFileへ保存してはいけません。
 - sqlcmd
 - Syft
 - Grype
+- Command Line Local診断用のHTTPieとjq
+- MCP支援診断用のMCP対応Client。Step 9の検証ではJetBrains AI Assistantを使用
 
 Local Container Runtimeを確認します。
 
@@ -339,6 +372,8 @@ http://localhost:4173
 ```
 
 保護されたAPIの呼び出しには、有効なバックエンドAPIアクセストークンが必要です。そのため、ローカルフロントエンド認証でも、ローカルオリジンに対するReact/MSALリダイレクトURIとバックエンドAPIアクセス許可の構成が必要です。
+
+Step 9の診断では、Java 21と目的のSpring Profileを使用してBackendをLocal起動します。検証では`database` ProfileとIntelliJ IDEAからのDebug実行を使用しました。ApplicationをPort `8080`で起動した後、ActuatorでHealth / Metrics、BootUIで対話的診断、BootUI REST APIでHTTPie + jq、またはMCP ClientからBootUI MCP Serverを利用できます。起動、CSRF、MCP、Code改善、再診断の詳細は`docs/step09-spring-boot-local-diagnostics.ja.md`を参照してください。
 
 Step 4固有のローカル実行とデータアクセスの詳細は、以下に記載されています。
 
@@ -632,6 +667,8 @@ Step 5のセキュリティテストは以下を対象としています。
 - トークン取得完了後、ロールが存在しない場合のFortune管理の非表示。
 - 既存のFortune取得における成功時とエラー時の動作。
 
+Step 9では、`VersionController`をConstructor Injectionへ変更した後も`GET /api/version`がHTTP 200と設定済みVersionを返すことを検証する`VersionControllerTest`を追加しました。Backend Testは全22件が成功しました。BootUI Architecture再診断では17 Application Classに対して42 Ruleを評価し、変更前のField Injection違反1件から違反0件へ改善したことを確認しました。
+
 フロントエンドのテストスイートには、4つの`App.test.tsx`テストと2つの`FortuneManagement.test.tsx`テストが含まれています。完了した検証では、以下の結果が報告されています。
 
 ```text
@@ -715,6 +752,8 @@ docs/step07-software-supply-chain-security.md
 docs/step07-software-supply-chain-security.ja.md
 docs/step08-frontend-containerization.md
 docs/step08-frontend-containerization.ja.md
+docs/step09-spring-boot-local-diagnostics.md
+docs/step09-spring-boot-local-diagnostics.ja.md
 ```
 
 ### リファレンスドキュメント
@@ -767,6 +806,8 @@ Reactフロントエンドは、`Fortune.Admin`を持たないユーザーに対
 - 秘密証明書または秘密鍵
 - 環境固有の値を含む生成ファイル
 - 資格情報を含むローカル環境ファイル
+- `backend/.bootui/`配下のBootUI Heap Dumpとその他の生成物
+- Review済みでPortableな設定として意図的に採用する場合を除く、`.ai/`配下のLocal IDE / MCP Client State
 
 シークレットの保存に適した場所には、以下があります。
 
@@ -813,14 +854,17 @@ docs/troubleshooting.md
 - `access_as_user`スコープまたは`Fortune.Admin`ロールクレームの欠落
 - `401 Unauthorized`認証エラーと`403 Forbidden`認可エラーの区別
 - IDトークンとバックエンドAPIアクセストークンのクレーム選択
+- Actuator Mappingsを使用したBootUI REST API Endpointの確認
+- CSRF SessionまたはToken Header不足によるBootUI Architecture Scanの`403 Forbidden`
+- BootUI MCP Client接続とLocal診断Scope
 
 ---
 
 ## 次のStep
 
-### Step 9: Spring Boot診断
+### Step 10: Distributed TracingとObservability
 
-次のStepでは、Spring Boot Actuator、BootUI、BootUI MCPを使用したLocal Diagnosticを導入し、MCP ClientからAI支援による調査を行います。
+Spring BootのLocal診断が完了したため、次のStepではOpenTelemetryとApache SkyWalkingを使用し、HTTP、Spring Boot、Azure SQLを横断する可視性へ拡張します。
 
 その後のRoadmap:
 

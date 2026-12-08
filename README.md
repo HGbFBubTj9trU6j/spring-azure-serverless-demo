@@ -7,6 +7,9 @@ The current implementation combines:
 - React and Vite
 - NGINX
 - Spring Boot
+- Spring Boot Actuator
+- BootUI GUI, REST API, and MCP Server for local diagnostics
+- JetBrains AI Assistant as a verified MCP client
 - Azure Container Apps for both frontend and backend
 - Azure Container Registry
 - Azure Blob Storage
@@ -58,6 +61,12 @@ The application currently supports:
 - Private security-report storage in Azure Blob Storage
 - GitHub Actions summaries limited to severity counts
 - Local scripts for ACR image inspection and stored-report download
+- Spring Boot Actuator health, metrics, and endpoint diagnostics
+- BootUI GUI diagnostics and Architecture scans
+- BootUI REST API diagnostics with HTTPie and jq
+- BootUI MCP Server integration with JetBrains AI Assistant
+- Constructor injection in `VersionController`, protected by a focused MVC regression test
+- Verified backend result of 22 passing tests and Architecture findings reduced from one to zero
 
 ## Roadmap
 
@@ -99,6 +108,14 @@ The application currently supports:
   - [x] Backend and frontend OCI security scanning with Syft and Grype
   - [x] Azure Login upgraded to `azure/login@v3`
   - [x] Obsolete SWA deployment secret and legacy frontend script names removed
+- [x] Step 9: Spring Boot local diagnostics
+  - [x] Spring Boot Actuator health, metrics, and mapping inspection
+  - [x] BootUI GUI and REST API diagnostics
+  - [x] BootUI MCP Server access from JetBrains AI Assistant
+  - [x] HTTPie + jq Architecture diagnostics with CSRF-aware POST requests
+  - [x] `VersionController` migrated from field injection to constructor injection
+  - [x] All 22 backend tests passed
+  - [x] BootUI Architecture findings reduced from one to zero
 
 Implementation details:
 
@@ -111,11 +128,12 @@ docs/step07-software-supply-chain-security.md
 docs/step07-software-supply-chain-security.ja.md
 docs/step08-frontend-containerization.md
 docs/step08-frontend-containerization.ja.md
+docs/step09-spring-boot-local-diagnostics.md
+docs/step09-spring-boot-local-diagnostics.ja.md
 ```
 
 ### Planned
 
-- [ ] Step 9: Spring Boot Diagnostics with Spring Boot Actuator, BootUI, and BootUI MCP for AI-assisted local diagnostics
 - [ ] Step 10: Observability with OpenTelemetry and Apache SkyWalking across HTTP, Spring Boot, and Azure SQL
 - [ ] Step 11: AI / RAG with Azure OpenAI, RAG, and OpenTelemetry tracing for AI processing
 - [ ] Step 12: Identity lifecycle management
@@ -123,7 +141,6 @@ docs/step08-frontend-containerization.ja.md
 Future roadmap documents will use the following naming pattern:
 
 ```text
-docs/step09-spring-boot-diagnostics.md
 docs/step10-observability.md
 docs/step11-ai-rag.md
 docs/step12-identity-lifecycle.md
@@ -165,6 +182,20 @@ Azure SQL Database provides persistent Fortune data. The backend accesses Azure 
 
 For the detailed Step 8 frontend container architecture, see `docs/step08-frontend-containerization.md`.
 
+Step 9 adds a local diagnostic plane to the Spring Boot backend without changing the deployed request path. Actuator supplies health, metrics, and mappings; BootUI provides GUI and REST-based diagnostics; and the BootUI MCP Server makes diagnostic operations available to MCP clients. JetBrains AI Assistant was used as the verified client to correlate runtime evidence with source code. Detailed operations and verification are documented in `docs/step09-spring-boot-local-diagnostics.md`.
+
+```text
+Developer / MCP client
+        |
+        +-- Actuator --------> health, metrics, mappings
+        +-- BootUI GUI ------> interactive runtime diagnostics
+        +-- BootUI REST API -> HTTPie + jq diagnostics
+        `-- BootUI MCP ------> AI-assisted investigation
+                                  |
+                                  v
+                         Local Spring Boot backend
+```
+
 ## Repository Structure
 
 ```text
@@ -200,6 +231,8 @@ The following tools are required:
 - sqlcmd
 - Syft
 - Grype
+- HTTPie and jq for command-line local diagnostics
+- An MCP-capable client for MCP-assisted diagnostics; JetBrains AI Assistant was used for Step 9 verification
 
 Verify the local container runtime:
 
@@ -352,6 +385,8 @@ http://localhost:4173
 ```
 
 Protected API calls require a valid backend API access token. Local frontend authentication therefore also requires the React/MSAL redirect URI and backend API permission to be configured for the local origin.
+
+For Step 9 diagnostics, start the backend locally with Java 21 and the intended Spring profile. The verified investigation used the `database` profile and a debug run from IntelliJ IDEA. With the application running on port `8080`, use Actuator for health and metrics, BootUI for interactive diagnostics, the BootUI REST API for HTTPie + jq workflows, or the BootUI MCP Server from an MCP client. The detailed startup, CSRF, MCP, code-improvement, and re-scan procedure is in `docs/step09-spring-boot-local-diagnostics.md`.
 
 Step 4-specific local execution and data-access details are documented in:
 
@@ -645,6 +680,8 @@ The Step 5 security coverage includes:
 - Fortune Management absence after token acquisition completes when the role is missing.
 - Existing Fortune retrieval success and error behavior.
 
+Step 9 added a focused `VersionControllerTest` that verifies `GET /api/version` returns HTTP 200 and the configured version after the controller was migrated to constructor injection. The completed backend run reported all 22 tests passing. A BootUI Architecture re-scan analyzed 17 application classes with 42 rules and reported zero findings, down from one field-injection finding before the change.
+
 The frontend test suite contains four `App.test.tsx` tests and two `FortuneManagement.test.tsx` tests. The completed verification reported:
 
 ```text
@@ -728,6 +765,8 @@ docs/step07-software-supply-chain-security.md
 docs/step07-software-supply-chain-security.ja.md
 docs/step08-frontend-containerization.md
 docs/step08-frontend-containerization.ja.md
+docs/step09-spring-boot-local-diagnostics.md
+docs/step09-spring-boot-local-diagnostics.ja.md
 ```
 
 ### Reference Documentation
@@ -780,6 +819,8 @@ Do not commit:
 - Private certificates or keys
 - Generated files containing environment-specific values
 - Local environment files containing credentials
+- BootUI heap dumps and other files under `backend/.bootui/`
+- Local IDE or MCP-client state under `.ai/` unless a reviewed, portable configuration is intentionally adopted
 
 Suitable secret-storage locations include:
 
@@ -826,14 +867,17 @@ Topics include:
 - Missing `access_as_user` scope or `Fortune.Admin` role claims
 - Distinguishing `401 Unauthorized` authentication failures from `403 Forbidden` authorization failures
 - ID token versus backend API access-token claim selection
+- BootUI REST API endpoint discovery with Actuator mappings
+- BootUI Architecture scan `403 Forbidden` responses caused by missing CSRF session and token headers
+- BootUI MCP client connectivity and local diagnostic scope
 
 ---
 
 ## Next Steps
 
-### Step 9: Spring Boot Diagnostics
+### Step 10: Distributed Tracing and Observability
 
-The next step introduces local diagnostic capabilities using Spring Boot Actuator, BootUI, and BootUI MCP, including AI-assisted investigation with MCP clients.
+With local Spring Boot diagnostics complete, the next step extends visibility across request boundaries with OpenTelemetry and Apache SkyWalking, covering HTTP, Spring Boot, and Azure SQL.
 
 Later roadmap work includes:
 
