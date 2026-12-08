@@ -1,6 +1,6 @@
 # Step 9: Spring BootのLocal診断
 
-Step 9では、Spring Boot Actuator、BootUI、BootUI REST API、BootUI MCP Serverを組み合わせ、Spring Boot BackendのLocal診断Workflowを構築します。
+Step 9では、Spring Boot Actuator、BootUI、BootUI REST API、BootUI MCP Serverを組み合わせ、Spring Boot BackendのLocal診断Workflowを構築します。この導入の一部として、診断機能を有効にするSpring Boot Actuator StarterとBootUI Spring Boot Starter 2.6.0の依存関係を`backend/pom.xml`へ追加します。
 
 このStepの目的は、実行中Applicationを観測し、Runtime EvidenceとSource Codeを照合し、対象を限定した改善を行い、その結果を検証することです。AI支援は診断経路の一つであり、Step 9の主題そのものではありません。
 
@@ -34,6 +34,7 @@ Developer
 
 このStepの目標は次のとおりです。
 
+- Spring Boot ActuatorとBootUI 2.6.0の依存関係を`backend/pom.xml`へ追加する。
 - ActuatorでLocal Spring BootのHealth、Metrics、Request Mappingを確認する。
 - BootUI GUIで対話的にRuntime診断を行う。
 - HTTPieとjqでBootUI REST Endpointを確認し、呼び出す。
@@ -45,6 +46,31 @@ Developer
 - Backend全22テストの成功を確認する。
 - Architecture Scanを再実行し、違反を1件から0件へ改善する。
 - Local診断生成物をGit管理対象外にする。
+
+---
+
+## Step 9の依存関係設定
+
+Step 9では、`backend/pom.xml`を通じて診断Libraryを導入します。Spring Boot Actuator Starterは、このWorkflowで使用する標準的なHealth、Metrics、Mapping Endpointを提供します。
+
+```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+```
+
+BootUI 2.6.0は、このDocumentの後半で使用するGUI、REST API、Architecture診断、MCP Serverを提供します。
+
+```xml
+<dependency>
+    <groupId>com.julien-dubois.bootui</groupId>
+    <artifactId>bootui-spring-boot-starter</artifactId>
+    <version>2.6.0</version>
+</dependency>
+```
+
+これらの依存関係はコミット`45f1a97`で追加済みであり、公開済みの`v0.9.0`タグにも含まれています。追加の`pom.xml`修正やRelease Tagの作り直しは不要です。このSectionでは、Step 9の導入内容として依存関係を明示的に記録します。
 
 ---
 
@@ -627,6 +653,7 @@ Step 9で主に使用または変更するFile:
 ```text
 .gitignore
 backend/.gitignore
+backend/pom.xml
 backend/src/main/java/com/example/backend/VersionController.java
 backend/src/test/java/com/example/backend/VersionControllerTest.java
 docs/step09-spring-boot-local-diagnostics.md

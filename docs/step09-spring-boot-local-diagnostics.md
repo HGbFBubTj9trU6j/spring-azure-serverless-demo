@@ -1,6 +1,6 @@
 # Step 9: Spring Boot Local Diagnostics
 
-In Step 9, the Spring Boot backend gains a local diagnostic workflow built around Spring Boot Actuator, BootUI, the BootUI REST API, and the BootUI MCP Server.
+In Step 9, the Spring Boot backend gains a local diagnostic workflow built around Spring Boot Actuator, BootUI, the BootUI REST API, and the BootUI MCP Server. As part of this introduction, `backend/pom.xml` adds the Spring Boot Actuator starter and BootUI Spring Boot starter 2.6.0 dependencies that enable these diagnostics.
 
 The purpose of this step is to inspect a running application, connect runtime evidence to source code, make a focused improvement, and verify the result. AI assistance is one diagnostic path, not the primary subject of the step.
 
@@ -34,6 +34,7 @@ JetBrains AI Assistant was used as the verified MCP client. The MCP Server itsel
 
 The goals of this step are to:
 
+- add the Spring Boot Actuator and BootUI 2.6.0 dependencies to `backend/pom.xml`;
 - inspect local Spring Boot health, metrics, and request mappings with Actuator;
 - use the BootUI GUI for interactive runtime diagnostics;
 - discover and call BootUI REST endpoints with HTTPie and jq;
@@ -45,6 +46,31 @@ The goals of this step are to:
 - verify that all 22 backend tests pass;
 - re-run the Architecture scan and reduce findings from one to zero;
 - keep local diagnostic artifacts out of Git.
+
+---
+
+## Step 9 dependency setup
+
+Step 9 introduces the diagnostic libraries through `backend/pom.xml`. The Spring Boot Actuator starter supplies the standard health, metrics, and mapping endpoints used in this workflow:
+
+```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+```
+
+BootUI 2.6.0 supplies the GUI, REST API, Architecture diagnostics, and MCP Server used later in this document:
+
+```xml
+<dependency>
+    <groupId>com.julien-dubois.bootui</groupId>
+    <artifactId>bootui-spring-boot-starter</artifactId>
+    <version>2.6.0</version>
+</dependency>
+```
+
+These dependency additions were already committed in `45f1a97` and are included in the published `v0.9.0` tag. No additional `pom.xml` change or release-tag rewrite is required; this section records them explicitly as part of the Step 9 introduction.
 
 ---
 
@@ -627,6 +653,7 @@ Step 9 primarily uses or changes:
 ```text
 .gitignore
 backend/.gitignore
+backend/pom.xml
 backend/src/main/java/com/example/backend/VersionController.java
 backend/src/test/java/com/example/backend/VersionControllerTest.java
 docs/step09-spring-boot-local-diagnostics.md
